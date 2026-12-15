@@ -15,6 +15,7 @@ import {
 import { ErpShell } from "@/components/ErpShell";
 import { ModuleIcon } from "@/components/ModuleIcon";
 import { useTheme } from "@/components/ThemeProvider";
+import { getTranslations } from "@/lib/i18n";
 import {
   ASSET_MODULES,
   formatINR,
@@ -63,7 +64,8 @@ function getStatusBadgeClass(status: string): string {
 }
 
 export default function ModuleDocumentPage() {
-  const { activeTheme } = useTheme();
+  const { settings, activeTheme } = useTheme();
+  const t = getTranslations(settings.language);
   const params = useParams<{ table: string }>();
   const mod = getModuleById(params.table ?? "");
 
@@ -115,9 +117,6 @@ export default function ModuleDocumentPage() {
           <h1 className="text-lg font-bold text-slate-900 dark:text-white">
             Module Not Found
           </h1>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            Please select one of the 16 Asset Management document tables.
-          </p>
           <div className="mt-4 flex flex-wrap justify-center gap-2">
             {ASSET_MODULES.map((m) => (
               <Link
@@ -125,7 +124,7 @@ export default function ModuleDocumentPage() {
                 href={`/modules/${m.id}`}
                 className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
               >
-                {getModuleDisplayName(m.id)}
+                {t.modules[m.id]?.name ?? getModuleDisplayName(m.id)}
               </Link>
             ))}
           </div>
@@ -134,7 +133,11 @@ export default function ModuleDocumentPage() {
     );
   }
 
-  const displayName = getModuleDisplayName(mod.id);
+  const loc = t.modules[mod.id];
+  const displayName = loc?.name ?? getModuleDisplayName(mod.id);
+  const displayPurpose = loc?.purpose ?? mod.purpose;
+  const displaySubLabel = loc?.subLabel ?? mod.subLabel;
+  const displayGroup = t.groups[mod.group] ?? mod.group;
 
   function openCreateModal() {
     if (!mod) return;
@@ -200,9 +203,10 @@ export default function ModuleDocumentPage() {
 
   async function handleDelete(id: string) {
     if (!mod) return;
-    const res = await fetch(`/api/modules/${mod.id}?id=${encodeURIComponent(id)}`, {
-      method: "DELETE",
-    });
+    const res = await fetch(
+      `/api/modules/${mod.id}?id=${encodeURIComponent(id)}`,
+      { method: "DELETE" }
+    );
     if (res.ok) {
       await loadRecords();
     }
@@ -219,7 +223,9 @@ export default function ModuleDocumentPage() {
           .join(",")
       ),
     ];
-    const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+    const blob = new Blob([lines.join("\n")], {
+      type: "text/csv;charset=utf-8;",
+    });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -245,11 +251,11 @@ export default function ModuleDocumentPage() {
                   {displayName}
                 </h1>
                 <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                  {mod.group}
+                  {displayGroup}
                 </span>
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                {mod.purpose} • {mod.subLabel}
+                {displayPurpose} • {displaySubLabel}
               </p>
             </div>
           </div>
@@ -260,7 +266,7 @@ export default function ModuleDocumentPage() {
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
-              <span>Back to Dashboard</span>
+              <span>{t.backToDashboard}</span>
             </Link>
 
             <button
@@ -269,7 +275,7 @@ export default function ModuleDocumentPage() {
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 cursor-pointer"
             >
               <Download className="h-3.5 w-3.5" />
-              <span>Export CSV</span>
+              <span>{t.exportCsv}</span>
             </button>
 
             {!mod.readOnly && (
@@ -280,7 +286,9 @@ export default function ModuleDocumentPage() {
                 className="inline-flex items-center gap-1.5 rounded-lg hover:opacity-90 px-3.5 py-2 text-xs font-semibold text-white shadow-sm cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5" />
-                <span>New {displayName}</span>
+                <span>
+                  {t.newRecordPrefix} {displayName}
+                </span>
               </button>
             )}
           </div>
@@ -296,16 +304,16 @@ export default function ModuleDocumentPage() {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder={`Search ${displayName} records...`}
+              placeholder={`${t.searchRecordsPrefix} ${displayName}...`}
               className="w-full rounded-lg border border-slate-200 bg-slate-50/60 pl-8 pr-3 py-1.5 text-xs text-slate-800 outline-none focus:border-[#7a1818] focus:bg-white dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:focus:border-rose-400"
             />
           </div>
           <div className="text-xs text-slate-500 dark:text-slate-400">
-            Showing{" "}
+            {t.showingLabel}{" "}
             <strong className="text-slate-800 dark:text-white">
               {filteredRows.length}
             </strong>{" "}
-            of {rows.length} records
+            {t.ofLabel} {rows.length} {t.recordsLabel}
           </div>
         </div>
 
@@ -320,7 +328,7 @@ export default function ModuleDocumentPage() {
                 ))}
                 {!mod.readOnly && (
                   <th className="px-4 py-3 text-right whitespace-nowrap">
-                    Actions
+                    {t.actionsLabel}
                   </th>
                 )}
               </tr>
@@ -332,7 +340,7 @@ export default function ModuleDocumentPage() {
                     colSpan={tableFields.length + 1}
                     className="px-4 py-8 text-center text-slate-400"
                   >
-                    Loading {displayName} records...
+                    {t.loadingLabel}
                   </td>
                 </tr>
               ) : filteredRows.length === 0 ? (
@@ -341,7 +349,7 @@ export default function ModuleDocumentPage() {
                     colSpan={tableFields.length + 1}
                     className="px-4 py-8 text-center text-slate-400"
                   >
-                    No records found in {displayName}.
+                    {t.noRecordsLabel}
                   </td>
                 </tr>
               ) : (
@@ -391,7 +399,7 @@ export default function ModuleDocumentPage() {
                             type="button"
                             onClick={() => openEditModal(row)}
                             className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white cursor-pointer"
-                            title="Edit record"
+                            title={t.editLabel}
                           >
                             <Pencil className="h-3.5 w-3.5" />
                           </button>
@@ -399,7 +407,7 @@ export default function ModuleDocumentPage() {
                             type="button"
                             onClick={() => handleDelete(String(row.id))}
                             className="rounded-md p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/60 dark:hover:text-red-400 cursor-pointer"
-                            title="Delete record"
+                            title="Delete"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
@@ -421,10 +429,12 @@ export default function ModuleDocumentPage() {
             <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4 dark:border-slate-800">
               <div>
                 <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                  {editingRow ? `Edit ${displayName}` : `Create ${displayName} Record`}
+                  {editingRow
+                    ? `${t.editLabel} ${displayName}`
+                    : `${t.createLabel} ${displayName}`}
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  {mod.purpose}
+                  {displayPurpose}
                 </p>
               </div>
               <button
@@ -436,7 +446,10 @@ export default function ModuleDocumentPage() {
               </button>
             </div>
 
-            <form onSubmit={handleSave} className="p-6 space-y-4 max-h-[75vh] overflow-y-auto">
+            <form
+              onSubmit={handleSave}
+              className="p-6 space-y-4 max-h-[75vh] overflow-y-auto"
+            >
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {mod.fields.map((field) => (
                   <div key={field.key}>
@@ -500,7 +513,7 @@ export default function ModuleDocumentPage() {
                   onClick={() => setModalOpen(false)}
                   className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 cursor-pointer"
                 >
-                  Cancel
+                  {t.cancelLabel}
                 </button>
                 <button
                   type="submit"
@@ -508,7 +521,11 @@ export default function ModuleDocumentPage() {
                   style={{ background: activeTheme.background }}
                   className="rounded-lg hover:opacity-90 disabled:opacity-60 px-4 py-2 text-xs font-semibold text-white cursor-pointer"
                 >
-                  {saving ? "Saving..." : editingRow ? "Update Record" : "Save Record"}
+                  {saving
+                    ? t.savingLabel
+                    : editingRow
+                    ? t.updateRecordLabel
+                    : t.saveRecordLabel}
                 </button>
               </div>
             </form>

@@ -14,11 +14,11 @@ import {
   LogOut,
   MessageSquare,
   Moon,
+  MoreVertical,
   Palette,
   Search,
   Settings,
   Sun,
-  Trash2,
   User,
   X,
 } from "lucide-react";
@@ -41,7 +41,7 @@ interface ErpShellProps {
 function getTabLabel(tabKey: string, t: ReturnType<typeof getTranslations>) {
   if (tabKey === "Profile") return t.profile;
   if (tabKey === "Settings") return t.settings;
-  return getModuleDisplayName(tabKey);
+  return t.modules[tabKey]?.name ?? getModuleDisplayName(tabKey);
 }
 
 function getTabHref(tabKey: string) {
@@ -61,6 +61,7 @@ export function ErpShell({
     useTheme();
   const t = getTranslations(settings.language);
 
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchFocused, setSearchFocused] = useState(false);
   const [openTabs, setOpenTabs] = useState<string[]>([]);
@@ -69,6 +70,7 @@ export function ErpShell({
   const [paletteMenuOpen, setPaletteMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [tabMenuOpen, setTabMenuOpen] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
 
   useEffect(() => {
@@ -77,7 +79,6 @@ export function ErpShell({
     return () => clearInterval(id);
   }, []);
 
-  // Load persisted open tabs + sync current route tab
   useEffect(() => {
     let initial: string[] = [];
     try {
@@ -105,14 +106,17 @@ export function ErpShell({
   const filteredModules = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return ASSET_MODULES;
-    return ASSET_MODULES.filter(
-      (m) =>
+    return ASSET_MODULES.filter((m) => {
+      const loc = t.modules[m.id];
+      return (
         m.id.toLowerCase().includes(q) ||
         getModuleDisplayName(m.id).toLowerCase().includes(q) ||
-        m.purpose.toLowerCase().includes(q) ||
+        (loc?.name ?? "").toLowerCase().includes(q) ||
+        (loc?.purpose ?? m.purpose).toLowerCase().includes(q) ||
         m.group.toLowerCase().includes(q)
-    );
-  }, [searchQuery]);
+      );
+    });
+  }, [searchQuery, t.modules]);
 
   const formattedTime = now
     ? now.toLocaleTimeString("en-IN", {
@@ -144,6 +148,7 @@ export function ErpShell({
     setPaletteMenuOpen(false);
     setNotifOpen(false);
     setUserMenuOpen(false);
+    setTabMenuOpen(false);
   }
 
   function handleCloseTab(tabId: string) {
@@ -155,9 +160,17 @@ export function ErpShell({
     }
   }
 
-  function handleClearTabs() {
+  function handleCloseOtherTabs() {
+    const next = activeTabKey ? openTabs.filter((tId) => tId === activeTabKey) : [];
+    setOpenTabs(next);
+    localStorage.setItem("nexora_open_tabs", JSON.stringify(next));
+    setTabMenuOpen(false);
+  }
+
+  function handleCloseAllTabs() {
     setOpenTabs([]);
     localStorage.setItem("nexora_open_tabs", "[]");
+    setTabMenuOpen(false);
     router.push("/dashboard");
   }
 
@@ -188,66 +201,78 @@ export function ErpShell({
       style={bodyFontStyleObj}
       className="h-screen w-full overflow-hidden flex bg-[#f4f6f9] text-slate-800 dark:bg-slate-950 dark:text-slate-100"
     >
-      {/* Stationary Left Sidebar — stays locked on the left, clock fixed at bottom-left */}
+      {/* Stationary Left Sidebar — toggle collapse/expand by touching the logo */}
       <aside
         style={sidebarFontStyleObj}
-        className="w-[252px] shrink-0 h-full flex flex-col border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 select-none"
+        className={`${
+          sidebarCollapsed ? "w-[74px]" : "w-[252px]"
+        } shrink-0 h-full flex flex-col border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 select-none transition-all duration-200`}
       >
+        {/* Logo Toggle Button */}
         <div className="h-14 shrink-0 px-4 flex items-center border-b border-slate-100 dark:border-slate-800">
-          <Link href="/dashboard" className="flex items-center">
-            <NexoraLogo variant="compact" />
-          </Link>
+          <button
+            type="button"
+            onClick={() => setSidebarCollapsed((v) => !v)}
+            title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            aria-label="Toggle sidebar"
+            className={`flex items-center cursor-pointer rounded-md transition hover:opacity-85 ${
+              sidebarCollapsed ? "mx-auto" : "w-full"
+            }`}
+          >
+            <NexoraLogo variant="compact" iconOnly={sidebarCollapsed} />
+          </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-1">
+        <nav className="flex-1 overflow-y-auto overflow-x-hidden px-2.5 py-3 space-y-1">
           <Link
             href="/dashboard"
+            title={t.dashboard}
             style={
               isDashboard
                 ? { background: activeTheme.background }
                 : undefined
             }
-            className={`flex items-center gap-3 rounded-md px-3 py-2 text-[13px] font-medium transition ${
+            className={`group flex items-center gap-3 rounded-md px-3 py-2 text-[13px] font-medium ${
               isDashboard
                 ? "text-white shadow-sm"
                 : "text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
-            } ${
-              settings.sidebar3dHover && !isDashboard
-                ? "hover:translate-x-1 hover:shadow-sm"
-                : ""
+            } ${settings.sidebar3dHover ? "sidebar-3d-item" : "transition"} ${
+              sidebarCollapsed ? "justify-center px-2" : ""
             }`}
           >
-            <LayoutGrid className="h-4 w-4 shrink-0" />
-            <span>{t.dashboard}</span>
+            <LayoutGrid className="h-4 w-4 shrink-0 group-hover:scale-110 transition-transform" />
+            {!sidebarCollapsed && <span>{t.dashboard}</span>}
           </Link>
 
-          <div className="px-3 pt-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-            {t.assetModules}
-          </div>
+          {!sidebarCollapsed && (
+            <div className="px-3 pt-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+              {t.assetModules}
+            </div>
+          )}
 
           {ASSET_MODULES.map((mod) => {
             const active = activeModuleId === mod.id;
-            const displayLabel = getModuleDisplayName(mod.id);
+            const loc = t.modules[mod.id];
+            const displayLabel = loc?.name ?? getModuleDisplayName(mod.id);
+            const displayPurpose = loc?.purpose ?? mod.purpose;
             return (
               <Link
                 key={mod.id}
                 href={`/modules/${mod.id}`}
-                title={`${displayLabel} — ${mod.purpose}`}
+                title={`${displayLabel} — ${displayPurpose}`}
                 style={
                   active ? { background: activeTheme.background } : undefined
                 }
-                className={`flex items-center gap-3 rounded-md px-3 py-2 text-[13px] font-medium transition ${
+                className={`group flex items-center gap-3 rounded-md px-3 py-2 text-[13px] font-medium ${
                   active
                     ? "text-white shadow-sm"
                     : "text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
-                } ${
-                  settings.sidebar3dHover && !active
-                    ? "hover:translate-x-1 hover:shadow-sm"
-                    : ""
+                } ${settings.sidebar3dHover ? "sidebar-3d-item" : "transition"} ${
+                  sidebarCollapsed ? "justify-center px-2" : ""
                 }`}
               >
                 <span
-                  className={`shrink-0 ${
+                  className={`shrink-0 group-hover:scale-110 transition-transform ${
                     active
                       ? "text-white"
                       : settings.sidebarIconColors
@@ -257,7 +282,9 @@ export function ErpShell({
                 >
                   <ModuleIcon name={mod.iconName} className="h-4 w-4" />
                 </span>
-                <span className="truncate">{displayLabel}</span>
+                {!sidebarCollapsed && (
+                  <span className="truncate">{displayLabel}</span>
+                )}
               </Link>
             );
           })}
@@ -265,18 +292,29 @@ export function ErpShell({
 
         {/* Clock Fixed at Left Bottom */}
         <div className="shrink-0 border-t border-slate-200 bg-slate-50/90 px-3 py-3 text-center dark:border-slate-800 dark:bg-slate-950/80">
-          <div
-            style={{ color: darkMode ? undefined : activeTheme.primary }}
-            className="text-lg font-bold tracking-wide text-[#7a1818] dark:text-rose-400"
-          >
-            {formattedTime}
-          </div>
-          <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-0.5">
-            {formattedDate}
-          </div>
-          <div className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">
-            v1.0.0.2.4
-          </div>
+          {!sidebarCollapsed ? (
+            <>
+              <div
+                style={{ color: darkMode ? undefined : activeTheme.primary }}
+                className="text-lg font-bold tracking-wide text-[#7a1818] dark:text-rose-400"
+              >
+                {formattedTime}
+              </div>
+              <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-0.5">
+                {formattedDate}
+              </div>
+              <div className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">
+                v1.0.0.2.4
+              </div>
+            </>
+          ) : (
+            <div
+              style={{ color: darkMode ? undefined : activeTheme.primary }}
+              className="text-[11px] font-bold text-[#7a1818] dark:text-rose-400"
+            >
+              {formattedTime.replace(/:\d{2}\s/, " ")}
+            </div>
+          )}
         </div>
       </aside>
 
@@ -305,35 +343,41 @@ export function ErpShell({
                 <div className="absolute left-0 right-0 top-full mt-1.5 z-40 max-h-72 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1.5 shadow-xl text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
                   {filteredModules.length === 0 ? (
                     <div className="px-3 py-2 text-xs text-slate-400">
-                      No matching asset tables
+                      {t.noMatchingTables}
                     </div>
                   ) : (
-                    filteredModules.map((mod) => (
-                      <Link
-                        key={mod.id}
-                        href={`/modules/${mod.id}`}
-                        className="flex items-center justify-between px-3 py-2 text-xs hover:bg-slate-50 dark:hover:bg-slate-800"
-                      >
-                        <div className="flex items-center gap-2.5">
-                          <span
-                            className={`flex h-6 w-6 items-center justify-center rounded-md ${mod.tintBg} ${mod.tintText}`}
-                          >
-                            <ModuleIcon name={mod.iconName} className="h-3.5 w-3.5" />
-                          </span>
-                          <div>
-                            <div className="font-semibold text-slate-800 dark:text-slate-100">
-                              {getModuleDisplayName(mod.id)}
-                            </div>
-                            <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                              {mod.purpose}
+                    filteredModules.map((mod) => {
+                      const loc = t.modules[mod.id];
+                      return (
+                        <Link
+                          key={mod.id}
+                          href={`/modules/${mod.id}`}
+                          className="flex items-center justify-between px-3 py-2 text-xs hover:bg-slate-50 dark:hover:bg-slate-800"
+                        >
+                          <div className="flex items-center gap-2.5">
+                            <span
+                              className={`flex h-6 w-6 items-center justify-center rounded-md ${mod.tintBg} ${mod.tintText}`}
+                            >
+                              <ModuleIcon
+                                name={mod.iconName}
+                                className="h-3.5 w-3.5"
+                              />
+                            </span>
+                            <div>
+                              <div className="font-semibold text-slate-800 dark:text-slate-100">
+                                {loc?.name ?? getModuleDisplayName(mod.id)}
+                              </div>
+                              <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                                {loc?.purpose ?? mod.purpose}
+                              </div>
                             </div>
                           </div>
-                        </div>
-                        <span className="text-[10px] text-slate-400">
-                          {mod.group}
-                        </span>
-                      </Link>
-                    ))
+                          <span className="text-[10px] text-slate-400">
+                            {t.groups[mod.group] ?? mod.group}
+                          </span>
+                        </Link>
+                      );
+                    })
                   )}
                 </div>
               )}
@@ -345,7 +389,7 @@ export function ErpShell({
                   <Link
                     key={m}
                     href={`/modules/${m}`}
-                    title={getModuleDisplayName(m)}
+                    title={t.modules[m]?.name ?? getModuleDisplayName(m)}
                     className="rounded-md border border-slate-200 px-2 py-1 text-[10px] font-semibold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
                   >
                     {m.replace("Asset", "")}
@@ -363,12 +407,12 @@ export function ErpShell({
                   {t.currentCompany}
                 </div>
                 <div className="text-xs font-bold tracking-wide text-slate-800 dark:text-slate-100">
-                  NEXORA ENTERPRISES PVT LTD
+                  NEXORA ASSET ONE PVT LTD
                 </div>
               </div>
             </div>
 
-            {/* 1. Globe Language Switcher Dropdown (Image 1) */}
+            {/* 1. Globe Language Switcher */}
             <div className="relative">
               <button
                 type="button"
@@ -377,7 +421,7 @@ export function ErpShell({
                   closeAllMenus();
                   setLangMenuOpen(next);
                 }}
-                title="Language"
+                title={t.languageHeading}
                 aria-label="Language selector"
                 className="flex h-8 w-8 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 cursor-pointer"
               >
@@ -415,7 +459,7 @@ export function ErpShell({
               )}
             </div>
 
-            {/* 2. Palette Theme Color Dropdown (Image 2) */}
+            {/* 2. Palette Theme Color Dropdown */}
             <div className="relative">
               <button
                 type="button"
@@ -424,7 +468,7 @@ export function ErpShell({
                   closeAllMenus();
                   setPaletteMenuOpen(next);
                 }}
-                title="Theme Color"
+                title={t.themeHeading}
                 aria-label="Theme color selector"
                 className="flex h-8 w-8 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 cursor-pointer"
               >
@@ -468,10 +512,8 @@ export function ErpShell({
             <button
               type="button"
               onClick={toggleDarkMode}
-              title={darkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}
-              aria-label={
-                darkMode ? "Switch to Light Mode" : "Switch to Dark Mode"
-              }
+              title={darkMode ? t.lightMode : t.darkMode}
+              aria-label={darkMode ? t.lightMode : t.darkMode}
               className="flex h-8 w-8 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 dark:text-amber-400 dark:hover:bg-slate-800 cursor-pointer"
             >
               {darkMode ? (
@@ -501,22 +543,22 @@ export function ErpShell({
               </button>
               {notifOpen && (
                 <div className="absolute right-0 mt-2 w-72 rounded-xl border border-slate-200 bg-white p-3 shadow-xl z-50 text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
-                  <div className="text-xs font-bold mb-2">Asset Alerts</div>
+                  <div className="text-xs font-bold mb-2">{t.assetAlerts}</div>
                   <div className="space-y-2 text-[11px]">
                     <div className="rounded-lg bg-amber-50 p-2 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
-                      <strong>Asset Insurance:</strong> Policy POL-NIA-55190 due
-                      for renewal on 31 Dec 2026.
+                      <strong>{t.modules.AssetInsurance?.name}:</strong> Policy
+                      POL-NIA-55190 due for renewal on 31 Dec 2026.
                     </div>
                     <div className="rounded-lg bg-rose-50 p-2 text-rose-900 dark:bg-rose-950/60 dark:text-rose-200">
-                      <strong>Asset Approval:</strong> Work Order MWO-2026-077
-                      (₹46,000) pending Plant Head sign-off.
+                      <strong>{t.modules.AssetApproval?.name}:</strong> Work
+                      Order MWO-2026-077 (₹46,000) pending Plant Head sign-off.
                     </div>
                   </div>
                 </div>
               )}
             </div>
 
-            {/* 5. Admin User Profile Dropdown (Image 3) */}
+            {/* 5. Admin User Profile Dropdown */}
             <div className="relative">
               <button
                 type="button"
@@ -597,7 +639,7 @@ export function ErpShell({
           </div>
         </header>
 
-        {/* Tab Strip */}
+        {/* Tab Strip with 3-Dot Tab Options Menu matching uploaded screenshot */}
         <div className="shrink-0 border-b border-slate-200 bg-white px-4 sm:px-6 dark:border-slate-800 dark:bg-slate-900">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1 overflow-x-auto pt-1.5">
@@ -654,16 +696,54 @@ export function ErpShell({
               })}
             </div>
 
-            {openTabs.length > 0 && (
+            {/* 3-Dot Tab Actions Menu matching uploaded image */}
+            <div className="relative py-1">
               <button
                 type="button"
-                onClick={handleClearTabs}
-                title="Close all module tabs"
-                className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                onClick={() => {
+                  const next = !tabMenuOpen;
+                  closeAllMenus();
+                  setTabMenuOpen(next);
+                }}
+                aria-label="Tab options"
+                style={
+                  tabMenuOpen
+                    ? {
+                        borderColor: activeTheme.primary,
+                        color: activeTheme.primary,
+                      }
+                    : undefined
+                }
+                className={`flex h-7 w-7 items-center justify-center rounded-md border transition cursor-pointer ${
+                  tabMenuOpen
+                    ? "bg-white dark:bg-slate-800"
+                    : "border-transparent text-slate-400 hover:border-slate-200 hover:text-slate-700 dark:hover:border-slate-700 dark:hover:text-slate-200"
+                }`}
               >
-                <Trash2 className="h-3.5 w-3.5" />
+                <MoreVertical className="h-4 w-4" />
               </button>
-            )}
+
+              {tabMenuOpen && (
+                <div className="absolute right-0 mt-1.5 w-48 rounded-xl border border-slate-200 bg-white py-1.5 shadow-xl z-50 text-xs dark:border-slate-700 dark:bg-slate-900">
+                  <button
+                    type="button"
+                    onClick={handleCloseOtherTabs}
+                    className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
+                  >
+                    <X className="h-3.5 w-3.5 text-red-500" />
+                    <span>{t.closeOtherTabs}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleCloseAllTabs}
+                    className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
+                  >
+                    <X className="h-3.5 w-3.5 text-red-500" />
+                    <span>{t.closeAllTabs}</span>
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
@@ -707,7 +787,8 @@ export function ErpShell({
               <>
                 <ChevronRight className="h-3 w-3" />
                 <span className="font-semibold text-slate-700 dark:text-slate-200">
-                  {getModuleDisplayName(activeModuleId)}
+                  {t.modules[activeModuleId]?.name ??
+                    getModuleDisplayName(activeModuleId)}
                 </span>
               </>
             )}
@@ -735,7 +816,7 @@ export function ErpShell({
               style={{ color: darkMode ? undefined : activeTheme.primary }}
               className="text-xs font-bold dark:text-rose-400"
             >
-              NEXORA Enterprises Assistant
+              {t.assistantTitle}
             </span>
             <button
               type="button"
@@ -746,8 +827,7 @@ export function ErpShell({
             </button>
           </div>
           <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-            Jump directly to any of the 16 Asset Management modules using the
-            dashboard tiles, left sidebar, or top search bar.
+            {t.assistantBody}
           </p>
           <div className="mt-3 flex flex-wrap gap-1.5">
             {["AssetMaster", "AssetDepreciation", "AssetApproval"].map((id) => (
@@ -757,7 +837,7 @@ export function ErpShell({
                 onClick={() => setAssistantOpen(false)}
                 className="rounded-md bg-rose-50 px-2 py-1 text-[11px] font-medium text-[#7a1818] hover:bg-rose-100 dark:bg-rose-950/60 dark:text-rose-300"
               >
-                {getModuleDisplayName(id)}
+                {t.modules[id]?.name ?? getModuleDisplayName(id)}
               </Link>
             ))}
           </div>

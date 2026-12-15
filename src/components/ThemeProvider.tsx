@@ -144,7 +144,6 @@ export interface AppSettingsState {
   maxOpenTabs: number;
   smartAdd: boolean;
   masterQuickLink: boolean;
-  ewayIntegration: boolean;
   profile: UserProfile;
 }
 
@@ -161,7 +160,6 @@ const DEFAULT_SETTINGS: AppSettingsState = {
   maxOpenTabs: 10,
   smartAdd: true,
   masterQuickLink: false,
-  ewayIntegration: true,
   profile: {
     name: "Admin User",
     email: "admin@nexora.com",

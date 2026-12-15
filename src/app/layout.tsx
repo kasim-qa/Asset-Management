@@ -3,7 +3,7 @@ import { ThemeProvider } from "@/components/ThemeProvider";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "NEXORA Enterprises — Asset Management (India)",
+  title: "NEXORA Asset One — Asset Management (India)",
   description:
     "Industrial Asset Management System for Indian Manufacturing Enterprises",
 };

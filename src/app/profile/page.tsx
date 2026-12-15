@@ -5,10 +5,12 @@ import { useRouter } from "next/navigation";
 import { Camera, CheckCircle2 } from "lucide-react";
 import { ErpShell } from "@/components/ErpShell";
 import { useTheme } from "@/components/ThemeProvider";
+import { getTranslations } from "@/lib/i18n";
 
 export default function ProfilePage() {
   const router = useRouter();
   const { settings, updateProfile, activeTheme } = useTheme();
+  const t = getTranslations(settings.language);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const [tab, setTab] = useState<"profile" | "security">("profile");
@@ -19,7 +21,6 @@ export default function ProfilePage() {
   );
   const [savedNotice, setSavedNotice] = useState("");
 
-  // Security tab fields
   const [currentPwd, setCurrentPwd] = useState("");
   const [newPwd, setNewPwd] = useState("");
   const [confirmPwd, setConfirmPwd] = useState("");
@@ -70,11 +71,10 @@ export default function ProfilePage() {
   return (
     <ErpShell pageKey="profile">
       <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white mb-4">
-        Profile
+        {t.profile}
       </h1>
 
       <div className="rounded-xl border border-slate-200/80 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 overflow-hidden">
-        {/* Inner Tabs matching Image 3 */}
         <div className="flex items-center gap-6 border-b border-slate-200 px-6 dark:border-slate-800">
           <button
             type="button"
@@ -93,7 +93,7 @@ export default function ProfilePage() {
                 : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
             }`}
           >
-            Profile
+            {t.profile}
           </button>
           <button
             type="button"
@@ -112,13 +112,12 @@ export default function ProfilePage() {
                 : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
             }`}
           >
-            Security
+            {t.security}
           </button>
         </div>
 
         {tab === "profile" ? (
           <form onSubmit={handleSaveProfile} className="p-6 max-w-xl space-y-5">
-            {/* Avatar with Camera Upload Badge */}
             <div className="relative inline-block">
               {avatarPreview ? (
                 <img
@@ -159,10 +158,9 @@ export default function ProfilePage() {
               </div>
             )}
 
-            {/* Notched Fieldset Inputs matching Image 3 */}
             <fieldset className="rounded-md border border-slate-300 px-3 pb-2.5 pt-0.5 focus-within:border-slate-600 dark:border-slate-700">
               <legend className="px-1.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                Name *
+                {t.nameLabel}
               </legend>
               <input
                 type="text"
@@ -175,7 +173,7 @@ export default function ProfilePage() {
 
             <fieldset className="rounded-md border border-slate-300 px-3 pb-2.5 pt-0.5 focus-within:border-slate-600 dark:border-slate-700">
               <legend className="px-1.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                Email
+                {t.emailLabel}
               </legend>
               <input
                 type="email"
@@ -192,21 +190,24 @@ export default function ProfilePage() {
                 style={{ background: activeTheme.background }}
                 className="rounded-md px-5 py-2 text-xs font-semibold text-white shadow-sm hover:opacity-90 cursor-pointer"
               >
-                Save
+                {t.saveLabel}
               </button>
               <button
                 type="button"
                 onClick={() => router.push("/settings")}
                 className="rounded-md border border-slate-300 bg-white px-5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 cursor-pointer"
               >
-                Cancel
+                {t.cancelLabel}
               </button>
             </div>
           </form>
         ) : (
-          <form onSubmit={handleUpdatePassword} className="p-6 max-w-xl space-y-4">
+          <form
+            onSubmit={handleUpdatePassword}
+            className="p-6 max-w-xl space-y-4"
+          >
             <h2 className="text-sm font-bold text-slate-800 dark:text-white">
-              Change Password
+              {t.changePassword}
             </h2>
 
             {secMsg && (
@@ -217,7 +218,7 @@ export default function ProfilePage() {
 
             <fieldset className="rounded-md border border-slate-300 px-3 pb-2.5 pt-0.5 dark:border-slate-700">
               <legend className="px-1.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                Current Password
+                {t.currentPassword}
               </legend>
               <input
                 type="password"
@@ -229,7 +230,7 @@ export default function ProfilePage() {
 
             <fieldset className="rounded-md border border-slate-300 px-3 pb-2.5 pt-0.5 dark:border-slate-700">
               <legend className="px-1.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                New Password
+                {t.newPassword}
               </legend>
               <input
                 type="password"
@@ -241,7 +242,7 @@ export default function ProfilePage() {
 
             <fieldset className="rounded-md border border-slate-300 px-3 pb-2.5 pt-0.5 dark:border-slate-700">
               <legend className="px-1.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                Confirm Password
+                {t.confirmPassword}
               </legend>
               <input
                 type="password"
@@ -256,7 +257,7 @@ export default function ProfilePage() {
               style={{ background: activeTheme.background }}
               className="rounded-md px-5 py-2 text-xs font-semibold text-white shadow-sm hover:opacity-90 cursor-pointer"
             >
-              Update Password
+              {t.updatePassword}
             </button>
           </form>
         )}

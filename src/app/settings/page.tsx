@@ -3,13 +3,18 @@
 import React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { X } from "lucide-react";
 import { ErpShell } from "@/components/ErpShell";
 import {
   COLOR_THEMES,
   type FontFamilyKey,
   useTheme,
 } from "@/components/ThemeProvider";
-import { LANGUAGE_OPTIONS, type LanguageCode } from "@/lib/i18n";
+import {
+  getTranslations,
+  LANGUAGE_OPTIONS,
+  type LanguageCode,
+} from "@/lib/i18n";
 
 const FONT_OPTIONS: FontFamilyKey[] = [
   "Inter",
@@ -22,6 +27,7 @@ const FONT_OPTIONS: FontFamilyKey[] = [
 export default function SettingsPage() {
   const router = useRouter();
   const { settings, updateSettings, setDarkMode, activeTheme } = useTheme();
+  const t = getTranslations(settings.language);
 
   const avatarInitial =
     (settings.profile.name || "Admin User").trim().charAt(0).toUpperCase() || "A";
@@ -31,19 +37,24 @@ export default function SettingsPage() {
     router.refresh();
   }
 
+  function handleCloseAllTabs() {
+    localStorage.setItem("nexora_open_tabs", JSON.stringify([]));
+    router.push("/dashboard");
+  }
+
   return (
     <ErpShell pageKey="settings">
       <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white mb-5">
-        Settings
+        {t.settings}
       </h1>
 
-      {/* Row 1: Profile | Theme | Fonts (matching Image 4) */}
+      {/* Row 1: Profile | Theme | Fonts */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 mb-5">
         {/* 1. Profile Card */}
         <div className="flex flex-col justify-between rounded-xl border border-slate-200/80 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <div>
             <h2 className="text-base font-bold text-slate-900 dark:text-white mb-5">
-              Profile
+              {t.profile}
             </h2>
             <div className="flex items-center gap-4">
               {settings.profile.avatarDataUrl ? (
@@ -84,7 +95,7 @@ export default function SettingsPage() {
               }}
               className="rounded-md border px-5 py-2 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 transition"
             >
-              Manage Profile
+              {t.manageProfile}
             </Link>
           </div>
         </div>
@@ -92,13 +103,12 @@ export default function SettingsPage() {
         {/* 2. Theme Card */}
         <div className="rounded-xl border border-slate-200/80 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900 space-y-5">
           <h2 className="text-base font-bold text-slate-900 dark:text-white">
-            Theme
+            {t.themeHeading}
           </h2>
 
-          {/* Color Swatches (12 circles in 2 rows) */}
           <div>
             <div className="text-xs font-medium text-slate-500 dark:text-slate-400 mb-2.5">
-              Color
+              {t.colorLabel}
             </div>
             <div className="grid grid-cols-6 gap-2.5 max-w-[250px]">
               {COLOR_THEMES.map((theme) => {
@@ -121,10 +131,9 @@ export default function SettingsPage() {
             </div>
           </div>
 
-          {/* Mode Toggle */}
           <div>
             <div className="text-xs font-medium text-slate-500 dark:text-slate-400 mb-2">
-              Mode
+              {t.modeLabel}
             </div>
             <div className="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-50 dark:border-slate-700 dark:bg-slate-800">
               <button
@@ -136,7 +145,7 @@ export default function SettingsPage() {
                     : "text-slate-500 hover:text-slate-800 dark:text-slate-400"
                 }`}
               >
-                Light Mode
+                {t.lightMode}
               </button>
               <button
                 type="button"
@@ -147,15 +156,14 @@ export default function SettingsPage() {
                     : "text-slate-500 hover:text-slate-800 dark:text-slate-400"
                 }`}
               >
-                Dark Mode
+                {t.darkMode}
               </button>
             </div>
           </div>
 
-          {/* Sidebar 3D hover effect */}
           <div>
             <div className="text-xs font-medium text-slate-500 dark:text-slate-400 mb-2">
-              Sidebar 3D hover effect
+              {t.sidebar3dLabel}
             </div>
             <div className="flex items-center gap-5 text-xs font-medium">
               <label className="flex items-center gap-2 cursor-pointer">
@@ -166,7 +174,7 @@ export default function SettingsPage() {
                   onChange={() => updateSettings({ sidebar3dHover: true })}
                   style={{ accentColor: activeTheme.primary }}
                 />
-                <span>On</span>
+                <span>{t.onLabel}</span>
               </label>
               <label className="flex items-center gap-2 cursor-pointer">
                 <input
@@ -176,15 +184,14 @@ export default function SettingsPage() {
                   onChange={() => updateSettings({ sidebar3dHover: false })}
                   style={{ accentColor: activeTheme.primary }}
                 />
-                <span>Off</span>
+                <span>{t.offLabel}</span>
               </label>
             </div>
           </div>
 
-          {/* Sidebar icon colors */}
           <div>
             <div className="text-xs font-medium text-slate-500 dark:text-slate-400 mb-2">
-              Sidebar icon colors
+              {t.sidebarColorsLabel}
             </div>
             <div className="flex items-center gap-5 text-xs font-medium">
               <label className="flex items-center gap-2 cursor-pointer">
@@ -195,7 +202,7 @@ export default function SettingsPage() {
                   onChange={() => updateSettings({ sidebarIconColors: true })}
                   style={{ accentColor: activeTheme.primary }}
                 />
-                <span>On</span>
+                <span>{t.onLabel}</span>
               </label>
               <label className="flex items-center gap-2 cursor-pointer">
                 <input
@@ -205,7 +212,7 @@ export default function SettingsPage() {
                   onChange={() => updateSettings({ sidebarIconColors: false })}
                   style={{ accentColor: activeTheme.primary }}
                 />
-                <span>Off</span>
+                <span>{t.offLabel}</span>
               </label>
             </div>
           </div>
@@ -214,17 +221,16 @@ export default function SettingsPage() {
         {/* 3. Fonts Card */}
         <div className="rounded-xl border border-slate-200/80 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900 space-y-5">
           <h2 className="text-base font-bold text-slate-900 dark:text-white">
-            Fonts
+            {t.fontsHeading}
           </h2>
 
-          {/* Sidebar font */}
           <div className="space-y-2.5">
             <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              Sidebar font
+              {t.sidebarFontLabel}
             </div>
             <fieldset className="rounded-md border border-slate-300 px-3 pb-2 pt-0.5 dark:border-slate-700">
               <legend className="px-1 text-[10px] font-medium text-slate-400">
-                Sidebar font
+                {t.sidebarFontLabel}
               </legend>
               <select
                 value={settings.sidebarFont}
@@ -282,14 +288,13 @@ export default function SettingsPage() {
             </div>
           </div>
 
-          {/* Body font */}
           <div className="space-y-2.5 pt-2">
             <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              Body font (dashboard &amp; all pages)
+              {t.bodyFontLabel}
             </div>
             <fieldset className="rounded-md border border-slate-300 px-3 pb-2 pt-0.5 dark:border-slate-700">
               <legend className="px-1 text-[10px] font-medium text-slate-400">
-                Body font
+                {t.bodyFontLabel}
               </legend>
               <select
                 value={settings.bodyFont}
@@ -347,12 +352,12 @@ export default function SettingsPage() {
         </div>
       </div>
 
-      {/* Row 2: Language | Tabs | Developer Settings (matching Image 5) */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 mb-5">
+      {/* Row 2: Language | Tabs | Developer Settings (E-Invoice / E-Way Bill removed) */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         {/* 4. Language Card */}
         <div className="rounded-xl border border-slate-200/80 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <h2 className="text-base font-bold text-slate-900 dark:text-white mb-4">
-            Language
+            {t.languageHeading}
           </h2>
           <fieldset
             style={{ borderColor: activeTheme.primary }}
@@ -362,7 +367,7 @@ export default function SettingsPage() {
               style={{ color: activeTheme.primary }}
               className="px-1.5 text-[11px] font-medium"
             >
-              Language
+              {t.languageHeading}
             </legend>
             <select
               value={settings.language}
@@ -384,10 +389,10 @@ export default function SettingsPage() {
         <div className="rounded-xl border border-slate-200/80 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900 flex flex-col justify-between">
           <div>
             <h2 className="text-base font-bold text-slate-900 dark:text-white mb-4">
-              Tabs
+              {t.tabsHeading}
             </h2>
             <div className="text-xs font-medium text-slate-600 dark:text-slate-300 mb-3">
-              Max open tabs: {settings.maxOpenTabs}
+              {t.maxOpenTabsLabel}: {settings.maxOpenTabs}
             </div>
             <input
               type="range"
@@ -402,13 +407,22 @@ export default function SettingsPage() {
             />
           </div>
 
-          <div className="mt-6 flex justify-center">
+          <div className="mt-6 flex flex-wrap justify-center gap-2">
             <button
               type="button"
               onClick={handleCloseOtherTabs}
-              className="rounded-md border border-rose-200 px-4 py-2 text-xs font-semibold text-rose-500 hover:bg-rose-50 dark:border-rose-900 dark:hover:bg-rose-950/40 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-md border border-rose-200 px-3.5 py-2 text-xs font-semibold text-rose-500 hover:bg-rose-50 dark:border-rose-900 dark:hover:bg-rose-950/40 cursor-pointer"
             >
-              Close Other Tabs
+              <X className="h-3.5 w-3.5" />
+              <span>{t.closeOtherTabs}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleCloseAllTabs}
+              className="inline-flex items-center gap-1.5 rounded-md border border-rose-200 px-3.5 py-2 text-xs font-semibold text-rose-500 hover:bg-rose-50 dark:border-rose-900 dark:hover:bg-rose-950/40 cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" />
+              <span>{t.closeAllTabs}</span>
             </button>
           </div>
         </div>
@@ -416,12 +430,12 @@ export default function SettingsPage() {
         {/* 6. Developer Settings Card */}
         <div className="rounded-xl border border-slate-200/80 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900 space-y-5">
           <h2 className="text-base font-bold text-slate-900 dark:text-white">
-            Developer Settings
+            {t.developerSettingsHeading}
           </h2>
 
           <div>
             <div className="text-xs font-medium text-slate-500 dark:text-slate-400 mb-2">
-              Smart Add (asset documents)
+              {t.smartAddLabel}
             </div>
             <div className="flex items-center gap-5 text-xs font-medium">
               <label className="flex items-center gap-2 cursor-pointer">
@@ -432,7 +446,7 @@ export default function SettingsPage() {
                   onChange={() => updateSettings({ smartAdd: true })}
                   style={{ accentColor: activeTheme.primary }}
                 />
-                <span>On</span>
+                <span>{t.onLabel}</span>
               </label>
               <label className="flex items-center gap-2 cursor-pointer">
                 <input
@@ -442,14 +456,14 @@ export default function SettingsPage() {
                   onChange={() => updateSettings({ smartAdd: false })}
                   style={{ accentColor: activeTheme.primary }}
                 />
-                <span>Off</span>
+                <span>{t.offLabel}</span>
               </label>
             </div>
           </div>
 
           <div>
             <div className="text-xs font-medium text-slate-500 dark:text-slate-400 mb-2">
-              Master Quick Link (Asset/Location/Category icon)
+              {t.masterQuickLinkLabel}
             </div>
             <div className="flex items-center gap-5 text-xs font-medium">
               <label className="flex items-center gap-2 cursor-pointer">
@@ -460,7 +474,7 @@ export default function SettingsPage() {
                   onChange={() => updateSettings({ masterQuickLink: true })}
                   style={{ accentColor: activeTheme.primary }}
                 />
-                <span>On</span>
+                <span>{t.onLabel}</span>
               </label>
               <label className="flex items-center gap-2 cursor-pointer">
                 <input
@@ -470,54 +484,11 @@ export default function SettingsPage() {
                   onChange={() => updateSettings({ masterQuickLink: false })}
                   style={{ accentColor: activeTheme.primary }}
                 />
-                <span>Off</span>
+                <span>{t.offLabel}</span>
               </label>
             </div>
           </div>
         </div>
-      </div>
-
-      {/* Row 3: E-Way Bill / Asset Compliance Settings */}
-      <div className="rounded-xl border border-slate-200/80 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-        <div className="flex items-center justify-between gap-4">
-          <h2 className="text-base font-bold text-slate-900 dark:text-white">
-            E-Invoice / E-Way Bill &amp; Asset Compliance
-          </h2>
-          <label className="inline-flex items-center gap-2.5 cursor-pointer select-none">
-            <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
-              Enabled
-            </span>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={settings.ewayIntegration}
-              onClick={() =>
-                updateSettings({ ewayIntegration: !settings.ewayIntegration })
-              }
-              style={
-                settings.ewayIntegration
-                  ? { background: activeTheme.primary }
-                  : undefined
-              }
-              className={`relative inline-flex h-5 w-10 items-center rounded-full transition cursor-pointer ${
-                settings.ewayIntegration
-                  ? ""
-                  : "bg-slate-300 dark:bg-slate-700"
-              }`}
-            >
-              <span
-                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition ${
-                  settings.ewayIntegration ? "translate-x-5" : "translate-x-1"
-                }`}
-              />
-            </button>
-          </label>
-        </div>
-        <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-          Connects Asset Transfer &amp; Disposal e-Way Bill generation to TaxPro
-          GSP (NIC e-Invoice System) and Indian Companies Act / IT Act
-          depreciation compliance records.
-        </p>
       </div>
     </ErpShell>
   );

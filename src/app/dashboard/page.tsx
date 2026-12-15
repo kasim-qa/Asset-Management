@@ -112,9 +112,7 @@ export default function DashboardPage() {
             }`}
           >
             <Database className="h-3 w-3" />
-            {dataSource === "supabase"
-              ? "Supabase PostgreSQL"
-              : "Local Store (Ready for Supabase)"}
+            {dataSource === "supabase" ? t.supabaseBadge : t.localStoreBadge}
           </span>
         </div>
 
@@ -126,14 +124,16 @@ export default function DashboardPage() {
                 key={grp}
                 type="button"
                 onClick={() => setSelectedGroup(grp)}
-                style={active ? { background: activeTheme.background } : undefined}
+                style={
+                  active ? { background: activeTheme.background } : undefined
+                }
                 className={`rounded-lg px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
                   active
                     ? "text-white shadow-sm"
                     : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-300 dark:border-slate-700 dark:hover:bg-slate-800"
                 }`}
               >
-                {grp === "All" ? t.allModules : grp}
+                {grp === "All" ? t.allModules : t.groups[grp] ?? grp}
               </button>
             );
           })}
@@ -150,17 +150,25 @@ export default function DashboardPage() {
             <section key={groupName} className="space-y-3">
               <div className="flex items-center justify-between">
                 <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  {groupName} ({groupModules.length})
+                  {t.groups[groupName] ?? groupName} ({groupModules.length})
                 </h2>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                 {groupModules.map((mod) => {
                   const stat = metrics[mod.id];
+                  const loc = t.modules[mod.id];
+                  const displayName =
+                    loc?.name ?? getModuleDisplayName(mod.id);
+                  const displayPurpose = loc?.purpose ?? mod.purpose;
+                  const displaySubLabel = loc?.subLabel ?? mod.subLabel;
+                  const displayMetricLabel =
+                    loc?.metricLabel ?? mod.metricLabel;
+
                   const displayValue =
                     mod.metricMode === "currency"
                       ? formatINR(stat?.totalAmount ?? 0)
-                      : `${stat?.count ?? 0} ${mod.metricLabel}`;
+                      : `${stat?.count ?? 0} ${displayMetricLabel}`;
 
                   return (
                     <Link
@@ -178,12 +186,12 @@ export default function DashboardPage() {
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center justify-between gap-1">
                             <span className="truncate text-sm font-bold text-slate-900 group-hover:text-[#7a1818] dark:text-white dark:group-hover:text-rose-400 transition">
-                              {getModuleDisplayName(mod.id)}
+                              {displayName}
                             </span>
                             <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-slate-300 group-hover:text-[#7a1818] dark:text-slate-600 dark:group-hover:text-rose-400 transition" />
                           </div>
                           <p className="mt-0.5 text-xs font-medium text-slate-500 dark:text-slate-400 truncate">
-                            {mod.purpose}
+                            {displayPurpose}
                           </p>
                           <div className="mt-2 text-lg font-extrabold tracking-tight text-slate-900 dark:text-white">
                             {displayValue}
@@ -192,9 +200,9 @@ export default function DashboardPage() {
                       </div>
 
                       <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
-                        <span className="truncate">{mod.subLabel}</span>
+                        <span className="truncate">{displaySubLabel}</span>
                         <span className="font-semibold text-emerald-700 dark:text-emerald-400 shrink-0 ml-2">
-                          {stat?.count ?? 0} rows
+                          {stat?.count ?? 0} {t.rowsLabel}
                         </span>
                       </div>
                     </Link>
@@ -215,7 +223,7 @@ export default function DashboardPage() {
                 {t.capitalizationOverview}
               </h3>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                ₹ in Lakhs • click a month for detail
+                {t.capitalizationSub}
               </p>
             </div>
             <select
@@ -230,7 +238,10 @@ export default function DashboardPage() {
 
           <div className="mt-5 h-36 flex items-end gap-2">
             {MONTHLY_CAPITALIZATION_LAKHS.map((item) => {
-              const heightPct = Math.max(12, Math.round((item.value / 50) * 100));
+              const heightPct = Math.max(
+                12,
+                Math.round((item.value / 50) * 100)
+              );
               const isSelected = activeMonth === item.month;
               return (
                 <button
@@ -246,10 +257,15 @@ export default function DashboardPage() {
                   </span>
                   <div className="w-full h-24 flex items-end">
                     <div
-                      style={{ height: `${heightPct}%` }}
+                      style={{
+                        height: `${heightPct}%`,
+                        background: isSelected
+                          ? activeTheme.background
+                          : undefined,
+                      }}
                       className={`w-full rounded-t-md transition ${
                         isSelected
-                          ? "bg-[#7a1818] dark:bg-rose-500"
+                          ? ""
                           : "bg-rose-200 group-hover:bg-[#7a1818]/80 dark:bg-rose-900/70 dark:group-hover:bg-rose-500"
                       }`}
                     />
@@ -263,13 +279,13 @@ export default function DashboardPage() {
           </div>
           {activeMonth && (
             <div className="mt-2 rounded-md bg-rose-50 px-2.5 py-1 text-[11px] text-[#7a1818] font-medium dark:bg-rose-950/60 dark:text-rose-300">
-              Selected {activeMonth} ({fyFilter}): ₹
+              {activeMonth} ({fyFilter}): ₹
               {
                 MONTHLY_CAPITALIZATION_LAKHS.find(
                   (m) => m.month === activeMonth
                 )?.value
               }{" "}
-              Lakhs capitalized
+              Lakhs
             </div>
           )}
         </div>
@@ -281,7 +297,7 @@ export default function DashboardPage() {
                 {t.maintenanceOverview}
               </h3>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                ₹ in Lakhs • Preventive &amp; Breakdown spend
+                {t.maintenanceSub}
               </p>
             </div>
             <span className="rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 dark:border-slate-700 dark:text-slate-300">
@@ -291,7 +307,10 @@ export default function DashboardPage() {
 
           <div className="mt-5 h-36 flex items-end gap-2">
             {MONTHLY_MAINTENANCE_LAKHS.map((item) => {
-              const heightPct = Math.max(15, Math.round((item.value / 3) * 100));
+              const heightPct = Math.max(
+                15,
+                Math.round((item.value / 3) * 100)
+              );
               return (
                 <div
                   key={item.month}
@@ -326,7 +345,7 @@ export default function DashboardPage() {
                   <Building2 className="h-4 w-4" />
                 </span>
                 <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
-                  Active Plants / Locations
+                  {t.activePlants}
                 </span>
               </div>
               <span className="text-sm font-bold text-slate-900 dark:text-white">
@@ -340,7 +359,7 @@ export default function DashboardPage() {
                   <Layers className="h-4 w-4" />
                 </span>
                 <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
-                  Registered Industrial Assets
+                  {t.registeredAssets}
                 </span>
               </div>
               <span className="text-sm font-bold text-slate-900 dark:text-white">
@@ -354,7 +373,7 @@ export default function DashboardPage() {
                   <ShieldCheck className="h-4 w-4" />
                 </span>
                 <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
-                  Insured Coverage
+                  {t.insuredCoverage}
                 </span>
               </div>
               <span className="text-sm font-bold text-slate-900 dark:text-white">
@@ -368,7 +387,7 @@ export default function DashboardPage() {
                   <Wrench className="h-4 w-4" />
                 </span>
                 <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
-                  Work Orders / Approvals
+                  {t.workOrdersApprovals}
                 </span>
               </div>
               <span className="text-sm font-bold text-slate-900 dark:text-white">
@@ -378,9 +397,12 @@ export default function DashboardPage() {
 
             <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
               <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                Net Active Book Value
+                {t.netBookValue}
               </span>
-              <span className="text-sm font-extrabold text-[#7a1818] dark:text-rose-400">
+              <span
+                style={{ color: activeTheme.primary }}
+                className="text-sm font-extrabold dark:text-rose-400"
+              >
                 {formatINR(totalBookValue)}
               </span>
             </div>

@@ -174,20 +174,20 @@ export default function LoginPage() {
 
           <div className="space-y-4">
             <h1 className="text-4xl sm:text-5xl font-bold tracking-tight text-white drop-shadow-sm">
-              Asset <span className="text-[#0ea5e9]">Management</span>
+              {t.loginTitleLeft}{" "}
+              <span className="text-[#0ea5e9]">{t.loginTitleRight}</span>
             </h1>
 
             <p className="text-xl sm:text-2xl font-bold italic text-slate-100">
-              Track. Maintain. Optimize.
+              {t.loginSlogan}
             </p>
 
             <p className="max-w-md text-sm sm:text-base leading-relaxed text-slate-100/95">
-              Streamline asset tracking, simplify maintenance, and maximize
-              lifecycle value with NEXORA Enterprises.
+              {t.loginDesc}
             </p>
 
             <p className="pt-2 text-lg sm:text-xl font-semibold italic text-white">
-              Empowering Your Industrial Asset Excellence
+              {t.loginSubheading}
             </p>
           </div>
 
@@ -196,25 +196,25 @@ export default function LoginPage() {
             <div className="flex flex-col gap-1.5">
               <Boxes className="h-5 w-5 text-white" />
               <span className="text-xs sm:text-[13px] font-medium text-slate-100">
-                Asset Tracking
+                {t.featTracking}
               </span>
             </div>
             <div className="flex flex-col gap-1.5">
               <Wrench className="h-5 w-5 text-white" />
               <span className="text-xs sm:text-[13px] font-medium text-slate-100">
-                Preventive Maintenance
+                {t.featMaintenance}
               </span>
             </div>
             <div className="flex flex-col gap-1.5">
               <BarChart3 className="h-5 w-5 text-white" />
               <span className="text-xs sm:text-[13px] font-medium text-slate-100">
-                Real-Time Analytics
+                {t.featAnalytics}
               </span>
             </div>
             <div className="flex flex-col gap-1.5">
               <ShieldCheck className="h-5 w-5 text-white" />
               <span className="text-xs sm:text-[13px] font-medium text-slate-100">
-                Compliance &amp; Audit
+                {t.featCompliance}
               </span>
             </div>
           </div>
@@ -226,7 +226,8 @@ export default function LoginPage() {
             <div className="flex flex-col items-center text-center mb-6">
               <NexoraLogo variant="light-bg" />
               <h2 className="mt-4 text-2xl font-bold tracking-tight text-slate-900">
-                Asset <span className="text-[#0284c7]">Management</span>
+                {t.loginTitleLeft}{" "}
+                <span className="text-[#0284c7]">{t.loginTitleRight}</span>
               </h2>
               <p className="mt-1 text-xs font-medium text-slate-600">
                 {t.loginSubtitle}
@@ -242,7 +243,7 @@ export default function LoginPage() {
             <form onSubmit={handleSignIn} className="space-y-4">
               <fieldset className="rounded-md border border-slate-400/80 px-3 pb-2.5 pt-0.5 focus-within:border-[#0284c7] focus-within:ring-1 focus-within:ring-[#0284c7] transition bg-white/60">
                 <legend className="px-1.5 text-[11px] font-medium text-slate-600">
-                  Username / Email
+                  {t.usernameLabel}
                 </legend>
                 <div className="flex items-center gap-2.5">
                   <User className="h-4 w-4 text-slate-500 shrink-0" />
@@ -259,7 +260,7 @@ export default function LoginPage() {
 
               <fieldset className="rounded-md border border-slate-400/80 px-3 pb-2.5 pt-0.5 focus-within:border-[#0284c7] focus-within:ring-1 focus-within:ring-[#0284c7] transition bg-white/60">
                 <legend className="px-1.5 text-[11px] font-medium text-slate-600">
-                  Password
+                  {t.passwordLabel}
                 </legend>
                 <div className="flex items-center gap-2.5">
                   <Lock className="h-4 w-4 text-slate-500 shrink-0" />
@@ -311,21 +312,23 @@ export default function LoginPage() {
                 disabled={loading}
                 className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg bg-[#0088e8] hover:bg-[#0277cc] disabled:opacity-60 py-3 text-sm font-semibold text-white shadow-md transition cursor-pointer"
               >
-                <span>{loading ? "Signing In..." : t.signIn}</span>
+                <span>{loading ? t.signingIn : t.signIn}</span>
                 <ArrowRight className="h-4 w-4" />
               </button>
             </form>
 
             <div className="my-5 flex items-center gap-3">
               <div className="h-px flex-1 bg-slate-300" />
-              <span className="text-[11px] font-medium text-slate-400">OR</span>
+              <span className="text-[11px] font-medium text-slate-400">
+                {t.orDivider}
+              </span>
               <div className="h-px flex-1 bg-slate-300" />
             </div>
 
             <div className="flex flex-col items-center gap-3">
               <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-100/90 px-4 py-1 text-xs font-semibold text-emerald-700 shadow-[0_0_20px_rgba(52,211,153,0.65)]">
                 <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                <span>Healthy</span>
+                <span>{t.healthy}</span>
               </div>
 
               <span className="text-[11px] font-medium text-slate-400">
@@ -333,7 +336,7 @@ export default function LoginPage() {
               </span>
 
               <p className="text-center text-[11px] text-slate-500">
-                © 2026 NEXORA Enterprises Pvt Ltd. All rights reserved.
+                © 2026 NEXORA Asset One Pvt Ltd. All rights reserved.
               </p>
             </div>
           </div>
@@ -344,7 +347,7 @@ export default function LoginPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
           <div className="w-full max-w-sm rounded-xl bg-white p-6 text-slate-800 shadow-2xl">
             <h3 className="text-base font-bold text-slate-900">
-              Reset Password
+              {t.resetPasswordTitle}
             </h3>
             <p className="mt-2 text-xs leading-relaxed text-slate-600">
               For enterprise plant accounts, contact your IT Plant Administrator
@@ -364,7 +367,7 @@ export default function LoginPage() {
                 onClick={() => setForgotOpen(false)}
                 className="rounded-lg bg-[#0088e8] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#0277cc] cursor-pointer"
               >
-                Close
+                {t.close}
               </button>
             </div>
           </div>
