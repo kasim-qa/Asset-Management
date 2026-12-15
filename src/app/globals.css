@@ -1,0 +1,30 @@
+@import "tailwindcss";
+
+:root {
+  --nx-maroon: #7f1d1d;
+  --nx-maroon-dark: #631212;
+  --nx-blue: #0088e8;
+  --nx-bg: #f4f6f9;
+}
+
+body {
+  background-color: var(--nx-bg);
+  color: #1e293b;
+  font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+/* Custom thin scrollbars for ERP sidebar and tables */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
