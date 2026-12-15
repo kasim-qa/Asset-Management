@@ -5,31 +5,39 @@ import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   BarChart3,
+  Boxes,
   CheckCircle2,
   ChevronDown,
-  Cpu,
   Eye,
   EyeOff,
   Globe,
   Lock,
-  Package,
-  Settings,
+  ShieldCheck,
   User,
+  Wrench,
 } from "lucide-react";
 import { NexoraLogo } from "@/components/NexoraLogo";
+import { useTheme } from "@/components/ThemeProvider";
+import { getTranslations, LANGUAGE_OPTIONS } from "@/lib/i18n";
 import { getSupabaseClient } from "@/lib/supabase";
 
 export default function LoginPage() {
   const router = useRouter();
+  const { settings, updateSettings } = useTheme();
+  const t = getTranslations(settings.language);
+
   const [username, setUsername] = useState("Admin@nexora.com");
   const [password, setPassword] = useState("Admin@2026");
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
-  const [language, setLanguage] = useState<"English" | "हिन्दी">("English");
   const [langMenuOpen, setLangMenuOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [forgotOpen, setForgotOpen] = useState(false);
+
+  const currentLangLabel =
+    LANGUAGE_OPTIONS.find((l) => l.code === settings.language)?.nativeLabel ??
+    "English";
 
   async function handleSignIn(e: React.FormEvent) {
     e.preventDefault();
@@ -131,24 +139,26 @@ export default function LoginPage() {
             className="flex items-center gap-2 rounded-full bg-white/95 px-3.5 py-1.5 text-xs font-medium text-slate-700 shadow-md hover:bg-white transition cursor-pointer"
           >
             <Globe className="h-3.5 w-3.5 text-slate-500" />
-            <span>{language}</span>
+            <span>{currentLangLabel}</span>
             <ChevronDown className="h-3.5 w-3.5 text-slate-500" />
           </button>
           {langMenuOpen && (
-            <div className="absolute right-0 mt-1.5 w-32 rounded-lg bg-white py-1 text-xs text-slate-700 shadow-lg ring-1 ring-slate-200">
-              {(["English", "हिन्दी"] as const).map((lang) => (
+            <div className="absolute right-0 mt-1.5 w-36 rounded-xl bg-white py-1 text-xs text-slate-700 shadow-lg ring-1 ring-slate-200">
+              {LANGUAGE_OPTIONS.map((lang) => (
                 <button
-                  key={lang}
+                  key={lang.code}
                   type="button"
                   onClick={() => {
-                    setLanguage(lang);
+                    updateSettings({ language: lang.code });
                     setLangMenuOpen(false);
                   }}
-                  className={`block w-full px-3 py-1.5 text-left hover:bg-sky-50 ${
-                    language === lang ? "font-semibold text-sky-600" : ""
+                  className={`block w-full px-3.5 py-2 text-left hover:bg-sky-50 cursor-pointer ${
+                    settings.language === lang.code
+                      ? "font-semibold text-sky-600 bg-sky-50/70"
+                      : ""
                   }`}
                 >
-                  {lang}
+                  {lang.nativeLabel}
                 </button>
               ))}
             </div>
@@ -158,7 +168,7 @@ export default function LoginPage() {
 
       {/* Main Split Container */}
       <div className="relative z-10 mx-auto flex w-full max-w-6xl flex-col lg:flex-row items-center justify-between gap-10 lg:gap-14">
-        {/* Left Brand & Value Proposition */}
+        {/* Left Brand & Minimal Asset Slogan */}
         <div className="w-full lg:w-[54%] space-y-7">
           <NexoraLogo variant="dark-bg" showTagline />
 
@@ -168,31 +178,31 @@ export default function LoginPage() {
             </h1>
 
             <p className="text-xl sm:text-2xl font-bold italic text-slate-100">
-              Plan. Produce. Perform.
+              Track. Maintain. Optimize.
             </p>
 
             <p className="max-w-md text-sm sm:text-base leading-relaxed text-slate-100/95">
-              Streamline your production process, boost productivity and achieve
-              more with our next-gen ERP solution.
+              Streamline asset tracking, simplify maintenance, and maximize
+              lifecycle value with NEXORA Enterprises.
             </p>
 
             <p className="pt-2 text-lg sm:text-xl font-semibold italic text-white">
-              Empowering Your Manufacturing Excellence
+              Empowering Your Industrial Asset Excellence
             </p>
           </div>
 
-          {/* 4 Feature Highlights */}
+          {/* 4 Minimal Asset Feature Highlights */}
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-5 pt-2 max-w-xl">
             <div className="flex flex-col gap-1.5">
-              <Cpu className="h-5 w-5 text-white" />
+              <Boxes className="h-5 w-5 text-white" />
               <span className="text-xs sm:text-[13px] font-medium text-slate-100">
-                Production Planning
+                Asset Tracking
               </span>
             </div>
             <div className="flex flex-col gap-1.5">
-              <Package className="h-5 w-5 text-white" />
+              <Wrench className="h-5 w-5 text-white" />
               <span className="text-xs sm:text-[13px] font-medium text-slate-100">
-                Inventory Management
+                Preventive Maintenance
               </span>
             </div>
             <div className="flex flex-col gap-1.5">
@@ -202,9 +212,9 @@ export default function LoginPage() {
               </span>
             </div>
             <div className="flex flex-col gap-1.5">
-              <Settings className="h-5 w-5 text-white" />
+              <ShieldCheck className="h-5 w-5 text-white" />
               <span className="text-xs sm:text-[13px] font-medium text-slate-100">
-                Operational Efficiency
+                Compliance &amp; Audit
               </span>
             </div>
           </div>
@@ -219,7 +229,7 @@ export default function LoginPage() {
                 Asset <span className="text-[#0284c7]">Management</span>
               </h2>
               <p className="mt-1 text-xs font-medium text-slate-600">
-                Login to Your Account
+                {t.loginSubtitle}
               </p>
             </div>
 
@@ -284,7 +294,7 @@ export default function LoginPage() {
                     onChange={(e) => setRememberMe(e.target.checked)}
                     className="h-3.5 w-3.5 rounded border-slate-400 text-[#0284c7] focus:ring-[#0284c7]"
                   />
-                  <span>Remember Me</span>
+                  <span>{t.rememberMe}</span>
                 </label>
 
                 <button
@@ -292,7 +302,7 @@ export default function LoginPage() {
                   onClick={() => setForgotOpen(true)}
                   className="font-medium text-[#0284c7] hover:underline cursor-pointer"
                 >
-                  Forgot Password?
+                  {t.forgotPassword}
                 </button>
               </div>
 
@@ -301,7 +311,7 @@ export default function LoginPage() {
                 disabled={loading}
                 className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg bg-[#0088e8] hover:bg-[#0277cc] disabled:opacity-60 py-3 text-sm font-semibold text-white shadow-md transition cursor-pointer"
               >
-                <span>{loading ? "Signing In..." : "Sign In"}</span>
+                <span>{loading ? "Signing In..." : t.signIn}</span>
                 <ArrowRight className="h-4 w-4" />
               </button>
             </form>

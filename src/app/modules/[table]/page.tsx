@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { ErpShell } from "@/components/ErpShell";
 import { ModuleIcon } from "@/components/ModuleIcon";
+import { useTheme } from "@/components/ThemeProvider";
 import {
   ASSET_MODULES,
   formatINR,
@@ -62,6 +63,7 @@ function getStatusBadgeClass(status: string): string {
 }
 
 export default function ModuleDocumentPage() {
+  const { activeTheme } = useTheme();
   const params = useParams<{ table: string }>();
   const mod = getModuleById(params.table ?? "");
 
@@ -274,7 +276,8 @@ export default function ModuleDocumentPage() {
               <button
                 type="button"
                 onClick={openCreateModal}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#7a1818] hover:bg-[#631212] px-3.5 py-2 text-xs font-semibold text-white shadow-sm cursor-pointer"
+                style={{ background: activeTheme.background }}
+                className="inline-flex items-center gap-1.5 rounded-lg hover:opacity-90 px-3.5 py-2 text-xs font-semibold text-white shadow-sm cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5" />
                 <span>New {displayName}</span>
@@ -502,7 +505,8 @@ export default function ModuleDocumentPage() {
                 <button
                   type="submit"
                   disabled={saving}
-                  className="rounded-lg bg-[#7a1818] hover:bg-[#631212] disabled:opacity-60 px-4 py-2 text-xs font-semibold text-white cursor-pointer"
+                  style={{ background: activeTheme.background }}
+                  className="rounded-lg hover:opacity-90 disabled:opacity-60 px-4 py-2 text-xs font-semibold text-white cursor-pointer"
                 >
                   {saving ? "Saving..." : editingRow ? "Update Record" : "Save Record"}
                 </button>

@@ -7,6 +7,7 @@ import {
   Bell,
   Building2,
   ChevronDown,
+  ChevronRight,
   Globe,
   Home,
   LayoutGrid,
@@ -15,28 +16,57 @@ import {
   Moon,
   Palette,
   Search,
+  Settings,
   Sun,
   Trash2,
+  User,
   X,
 } from "lucide-react";
 import { ASSET_MODULES, getModuleDisplayName } from "@/lib/asset-modules";
+import { getTranslations, LANGUAGE_OPTIONS } from "@/lib/i18n";
 import { ModuleIcon } from "@/components/ModuleIcon";
 import { NexoraLogo } from "@/components/NexoraLogo";
-import { useTheme } from "@/components/ThemeProvider";
+import {
+  COLOR_THEMES,
+  fontKeyToCss,
+  useTheme,
+} from "@/components/ThemeProvider";
 
 interface ErpShellProps {
   children: React.ReactNode;
   activeModuleId?: string;
+  pageKey?: "dashboard" | "profile" | "settings" | "module";
 }
 
-export function ErpShell({ children, activeModuleId }: ErpShellProps) {
+function getTabLabel(tabKey: string, t: ReturnType<typeof getTranslations>) {
+  if (tabKey === "Profile") return t.profile;
+  if (tabKey === "Settings") return t.settings;
+  return getModuleDisplayName(tabKey);
+}
+
+function getTabHref(tabKey: string) {
+  if (tabKey === "Profile") return "/profile";
+  if (tabKey === "Settings") return "/settings";
+  return `/modules/${tabKey}`;
+}
+
+export function ErpShell({
+  children,
+  activeModuleId,
+  pageKey = activeModuleId ? "module" : "dashboard",
+}: ErpShellProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const { darkMode, toggleDarkMode } = useTheme();
+  const { darkMode, toggleDarkMode, settings, updateSettings, activeTheme } =
+    useTheme();
+  const t = getTranslations(settings.language);
+
   const [searchQuery, setSearchQuery] = useState("");
   const [searchFocused, setSearchFocused] = useState(false);
   const [openTabs, setOpenTabs] = useState<string[]>([]);
   const [now, setNow] = useState<Date | null>(null);
+  const [langMenuOpen, setLangMenuOpen] = useState(false);
+  const [paletteMenuOpen, setPaletteMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
@@ -47,14 +77,30 @@ export function ErpShell({ children, activeModuleId }: ErpShellProps) {
     return () => clearInterval(id);
   }, []);
 
+  // Load persisted open tabs + sync current route tab
   useEffect(() => {
-    if (activeModuleId) {
-      setOpenTabs((prev) => {
-        if (prev.includes(activeModuleId)) return prev;
-        return [...prev.slice(-6), activeModuleId];
-      });
+    let initial: string[] = [];
+    try {
+      const saved = localStorage.getItem("nexora_open_tabs");
+      if (saved) initial = JSON.parse(saved) as string[];
+    } catch {
+      initial = [];
     }
-  }, [activeModuleId]);
+
+    const currentTab =
+      pageKey === "profile"
+        ? "Profile"
+        : pageKey === "settings"
+        ? "Settings"
+        : activeModuleId;
+
+    if (currentTab && !initial.includes(currentTab)) {
+      initial = [...initial, currentTab];
+    }
+    const trimmed = initial.slice(-settings.maxOpenTabs);
+    setOpenTabs(trimmed);
+    localStorage.setItem("nexora_open_tabs", JSON.stringify(trimmed));
+  }, [activeModuleId, pageKey, settings.maxOpenTabs]);
 
   const filteredModules = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -86,39 +132,97 @@ export function ErpShell({ children, activeModuleId }: ErpShellProps) {
     : "Tue, Dec 15";
 
   const isDashboard = pathname === "/dashboard";
+  const activeTabKey =
+    pageKey === "profile"
+      ? "Profile"
+      : pageKey === "settings"
+      ? "Settings"
+      : activeModuleId ?? "";
+
+  function closeAllMenus() {
+    setLangMenuOpen(false);
+    setPaletteMenuOpen(false);
+    setNotifOpen(false);
+    setUserMenuOpen(false);
+  }
+
+  function handleCloseTab(tabId: string) {
+    const next = openTabs.filter((tab) => tab !== tabId);
+    setOpenTabs(next);
+    localStorage.setItem("nexora_open_tabs", JSON.stringify(next));
+    if (activeTabKey === tabId) {
+      router.push("/dashboard");
+    }
+  }
+
+  function handleClearTabs() {
+    setOpenTabs([]);
+    localStorage.setItem("nexora_open_tabs", "[]");
+    router.push("/dashboard");
+  }
 
   function handleLogout() {
     localStorage.removeItem("nexora_user");
     router.push("/login");
   }
 
+  const sidebarFontStyleObj: React.CSSProperties = {
+    fontFamily: fontKeyToCss(settings.sidebarFont),
+    fontWeight: settings.sidebarFontStyle.bold ? 700 : undefined,
+    fontStyle: settings.sidebarFontStyle.italic ? "italic" : undefined,
+    textDecoration: settings.sidebarFontStyle.underline ? "underline" : undefined,
+  };
+
+  const bodyFontStyleObj: React.CSSProperties = {
+    fontFamily: fontKeyToCss(settings.bodyFont),
+    fontWeight: settings.bodyFontStyle.bold ? 600 : undefined,
+    fontStyle: settings.bodyFontStyle.italic ? "italic" : undefined,
+    textDecoration: settings.bodyFontStyle.underline ? "underline" : undefined,
+  };
+
+  const avatarInitial =
+    (settings.profile.name || "Admin User").trim().charAt(0).toUpperCase() || "A";
+
   return (
-    <div className="h-screen w-full overflow-hidden flex bg-[#f4f6f9] text-slate-800 dark:bg-slate-950 dark:text-slate-100">
+    <div
+      style={bodyFontStyleObj}
+      className="h-screen w-full overflow-hidden flex bg-[#f4f6f9] text-slate-800 dark:bg-slate-950 dark:text-slate-100"
+    >
       {/* Stationary Left Sidebar — stays locked on the left, clock fixed at bottom-left */}
-      <aside className="w-[252px] shrink-0 h-full flex flex-col border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 select-none">
-        {/* Top Brand Header */}
+      <aside
+        style={sidebarFontStyleObj}
+        className="w-[252px] shrink-0 h-full flex flex-col border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 select-none"
+      >
         <div className="h-14 shrink-0 px-4 flex items-center border-b border-slate-100 dark:border-slate-800">
           <Link href="/dashboard" className="flex items-center">
             <NexoraLogo variant="compact" />
           </Link>
         </div>
 
-        {/* Scrollable Navigation Links */}
         <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-1">
           <Link
             href="/dashboard"
+            style={
+              isDashboard
+                ? { background: activeTheme.background }
+                : undefined
+            }
             className={`flex items-center gap-3 rounded-md px-3 py-2 text-[13px] font-medium transition ${
               isDashboard
-                ? "bg-[#7a1818] text-white shadow-sm"
+                ? "text-white shadow-sm"
                 : "text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+            } ${
+              settings.sidebar3dHover && !isDashboard
+                ? "hover:translate-x-1 hover:shadow-sm"
+                : ""
             }`}
           >
             <LayoutGrid className="h-4 w-4 shrink-0" />
-            <span>Dashboard</span>
+            <span>{t.dashboard}</span>
           </Link>
 
           <div className="px-3 pt-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-            Asset Modules (16)
+            {t.assetModules}
           </div>
 
           {ASSET_MODULES.map((mod) => {
@@ -129,17 +233,26 @@ export function ErpShell({ children, activeModuleId }: ErpShellProps) {
                 key={mod.id}
                 href={`/modules/${mod.id}`}
                 title={`${displayLabel} — ${mod.purpose}`}
+                style={
+                  active ? { background: activeTheme.background } : undefined
+                }
                 className={`flex items-center gap-3 rounded-md px-3 py-2 text-[13px] font-medium transition ${
                   active
-                    ? "bg-[#7a1818] text-white shadow-sm"
+                    ? "text-white shadow-sm"
                     : "text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                } ${
+                  settings.sidebar3dHover && !active
+                    ? "hover:translate-x-1 hover:shadow-sm"
+                    : ""
                 }`}
               >
                 <span
                   className={`shrink-0 ${
                     active
                       ? "text-white"
-                      : `${mod.tintText} dark:brightness-125`
+                      : settings.sidebarIconColors
+                      ? `${mod.tintText} dark:brightness-125`
+                      : "text-slate-500 dark:text-slate-400"
                   }`}
                 >
                   <ModuleIcon name={mod.iconName} className="h-4 w-4" />
@@ -152,7 +265,10 @@ export function ErpShell({ children, activeModuleId }: ErpShellProps) {
 
         {/* Clock Fixed at Left Bottom */}
         <div className="shrink-0 border-t border-slate-200 bg-slate-50/90 px-3 py-3 text-center dark:border-slate-800 dark:bg-slate-950/80">
-          <div className="text-lg font-bold tracking-wide text-[#7a1818] dark:text-rose-400">
+          <div
+            style={{ color: darkMode ? undefined : activeTheme.primary }}
+            className="text-lg font-bold tracking-wide text-[#7a1818] dark:text-rose-400"
+          >
             {formattedTime}
           </div>
           <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-0.5">
@@ -164,7 +280,7 @@ export function ErpShell({ children, activeModuleId }: ErpShellProps) {
         </div>
       </aside>
 
-      {/* Right Main Shell (scrolls independently without moving left sidebar) */}
+      {/* Right Main Shell */}
       <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
         {/* Top Utility Header */}
         <header className="h-14 shrink-0 border-b border-slate-200 bg-white px-4 sm:px-6 flex items-center justify-between gap-4 dark:border-slate-800 dark:bg-slate-900">
@@ -179,7 +295,7 @@ export function ErpShell({ children, activeModuleId }: ErpShellProps) {
                   onFocus={() => setSearchFocused(true)}
                   onBlur={() => setTimeout(() => setSearchFocused(false), 180)}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search menus, tables, features..."
+                  placeholder={t.searchPlaceholder}
                   className="w-full bg-transparent outline-none placeholder-slate-400 dark:placeholder-slate-500"
                 />
                 <ChevronDown className="h-3.5 w-3.5 text-slate-400 shrink-0" />
@@ -222,14 +338,29 @@ export function ErpShell({ children, activeModuleId }: ErpShellProps) {
                 </div>
               )}
             </div>
+
+            {settings.masterQuickLink && (
+              <div className="hidden xl:flex items-center gap-1">
+                {["AssetMaster", "AssetLocation", "AssetCategory"].map((m) => (
+                  <Link
+                    key={m}
+                    href={`/modules/${m}`}
+                    title={getModuleDisplayName(m)}
+                    className="rounded-md border border-slate-200 px-2 py-1 text-[10px] font-semibold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                  >
+                    {m.replace("Asset", "")}
+                  </Link>
+                ))}
+              </div>
+            )}
           </div>
 
-          <div className="flex items-center gap-3 sm:gap-4">
+          <div className="flex items-center gap-2.5 sm:gap-3.5">
             <div className="hidden md:flex items-center gap-2 border-r border-slate-200 dark:border-slate-700 pr-4">
               <Building2 className="h-4 w-4 text-slate-500 dark:text-slate-400" />
               <div className="leading-tight">
                 <div className="text-[10px] text-slate-400">
-                  Current Company
+                  {t.currentCompany}
                 </div>
                 <div className="text-xs font-bold tracking-wide text-slate-800 dark:text-slate-100">
                   NEXORA ENTERPRISES PVT LTD
@@ -237,25 +368,110 @@ export function ErpShell({ children, activeModuleId }: ErpShellProps) {
               </div>
             </div>
 
-            <button
-              type="button"
-              title="Region: India (INR ₹)"
-              className="hidden sm:flex h-8 w-8 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 cursor-pointer"
-            >
-              <Globe className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              title="Enterprise Theme: Nexora Maroon"
-              className="hidden sm:flex h-8 w-8 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 cursor-pointer"
-            >
-              <Palette className="h-4 w-4" />
-            </button>
+            {/* 1. Globe Language Switcher Dropdown (Image 1) */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !langMenuOpen;
+                  closeAllMenus();
+                  setLangMenuOpen(next);
+                }}
+                title="Language"
+                aria-label="Language selector"
+                className="flex h-8 w-8 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                <Globe className="h-4 w-4" />
+              </button>
+
+              {langMenuOpen && (
+                <div className="absolute right-0 mt-2 w-40 rounded-xl border border-slate-200 bg-white py-1.5 shadow-xl z-50 dark:border-slate-700 dark:bg-slate-900">
+                  {LANGUAGE_OPTIONS.map((opt) => {
+                    const selected = settings.language === opt.code;
+                    return (
+                      <button
+                        key={opt.code}
+                        type="button"
+                        onClick={() => {
+                          updateSettings({ language: opt.code });
+                          setLangMenuOpen(false);
+                        }}
+                        style={
+                          selected
+                            ? { backgroundColor: activeTheme.softBg }
+                            : undefined
+                        }
+                        className={`block w-full px-4 py-2 text-left text-sm transition cursor-pointer ${
+                          selected
+                            ? "font-semibold text-slate-900 dark:text-white"
+                            : "text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800"
+                        }`}
+                      >
+                        {opt.nativeLabel}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* 2. Palette Theme Color Dropdown (Image 2) */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !paletteMenuOpen;
+                  closeAllMenus();
+                  setPaletteMenuOpen(next);
+                }}
+                title="Theme Color"
+                aria-label="Theme color selector"
+                className="flex h-8 w-8 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                <Palette className="h-4 w-4" />
+              </button>
+
+              {paletteMenuOpen && (
+                <div className="absolute right-0 mt-2 w-52 max-h-96 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1.5 shadow-xl z-50 dark:border-slate-700 dark:bg-slate-900">
+                  {COLOR_THEMES.map((theme) => {
+                    const selected = settings.colorThemeId === theme.id;
+                    return (
+                      <button
+                        key={theme.id}
+                        type="button"
+                        onClick={() => {
+                          updateSettings({ colorThemeId: theme.id });
+                          setPaletteMenuOpen(false);
+                        }}
+                        style={
+                          selected ? { backgroundColor: theme.softBg } : undefined
+                        }
+                        className={`flex w-full items-center gap-3 px-4 py-2 text-left text-sm transition cursor-pointer ${
+                          selected
+                            ? "font-semibold text-slate-900 dark:text-white"
+                            : "text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800"
+                        }`}
+                      >
+                        <span
+                          className="h-4 w-4 rounded-full shrink-0 border border-black/10"
+                          style={{ background: theme.swatchBg }}
+                        />
+                        <span>{theme.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* 3. Dark Mode Toggle */}
             <button
               type="button"
               onClick={toggleDarkMode}
               title={darkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}
-              aria-label={darkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}
+              aria-label={
+                darkMode ? "Switch to Light Mode" : "Switch to Dark Mode"
+              }
               className="flex h-8 w-8 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 dark:text-amber-400 dark:hover:bg-slate-800 cursor-pointer"
             >
               {darkMode ? (
@@ -265,17 +481,26 @@ export function ErpShell({ children, activeModuleId }: ErpShellProps) {
               )}
             </button>
 
+            {/* 4. Notifications Bell */}
             <div className="relative">
               <button
                 type="button"
-                onClick={() => setNotifOpen((v) => !v)}
+                onClick={() => {
+                  const next = !notifOpen;
+                  closeAllMenus();
+                  setNotifOpen(next);
+                }}
+                aria-label="Notifications"
                 className="relative flex h-8 w-8 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 cursor-pointer"
               >
                 <Bell className="h-4 w-4" />
-                <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-[#7a1818]" />
+                <span
+                  style={{ background: activeTheme.primary }}
+                  className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full"
+                />
               </button>
               {notifOpen && (
-                <div className="absolute right-0 mt-2 w-72 rounded-xl border border-slate-200 bg-white p-3 shadow-xl z-40 text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+                <div className="absolute right-0 mt-2 w-72 rounded-xl border border-slate-200 bg-white p-3 shadow-xl z-50 text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
                   <div className="text-xs font-bold mb-2">Asset Alerts</div>
                   <div className="space-y-2 text-[11px]">
                     <div className="rounded-lg bg-amber-50 p-2 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
@@ -291,34 +516,80 @@ export function ErpShell({ children, activeModuleId }: ErpShellProps) {
               )}
             </div>
 
+            {/* 5. Admin User Profile Dropdown (Image 3) */}
             <div className="relative">
               <button
                 type="button"
-                onClick={() => setUserMenuOpen((v) => !v)}
+                onClick={() => {
+                  const next = !userMenuOpen;
+                  closeAllMenus();
+                  setUserMenuOpen(next);
+                }}
                 className="flex items-center gap-2.5 rounded-lg px-2 py-1 hover:bg-slate-100/70 dark:hover:bg-slate-800 transition cursor-pointer"
               >
-                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#7a1818] text-xs font-bold text-white">
-                  A
-                </div>
+                {settings.profile.avatarDataUrl ? (
+                  <img
+                    src={settings.profile.avatarDataUrl}
+                    alt={settings.profile.name}
+                    className="h-8 w-8 rounded-full object-cover"
+                  />
+                ) : (
+                  <div
+                    style={{ background: activeTheme.background }}
+                    className="flex h-8 w-8 items-center justify-center rounded-full text-xs font-bold text-white"
+                  >
+                    {avatarInitial}
+                  </div>
+                )}
                 <div className="hidden sm:block text-left leading-tight">
-                  <div className="text-xs font-semibold">Admin User</div>
-                  <div className="text-[11px] text-slate-400">admin</div>
+                  <div className="text-xs font-semibold">
+                    {settings.profile.name}
+                  </div>
+                  <div className="text-[11px] text-slate-400">
+                    {settings.profile.role}
+                  </div>
                 </div>
                 <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
               </button>
 
               {userMenuOpen && (
-                <div className="absolute right-0 mt-2 w-48 rounded-xl border border-slate-200 bg-white py-1.5 shadow-xl z-40 text-slate-800 text-xs dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
-                  <div className="px-3 py-1.5 border-b border-slate-100 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400">
-                    Signed in as Admin@nexora.com
+                <div className="absolute right-0 mt-2 w-52 rounded-xl border border-slate-200 bg-white py-1.5 shadow-xl z-50 text-slate-800 text-xs dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+                  <div className="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800">
+                    <div className="font-semibold text-sm text-slate-900 dark:text-white">
+                      {settings.profile.name}
+                    </div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                      {settings.profile.email}
+                    </div>
                   </div>
+
+                  <Link
+                    href="/profile"
+                    onClick={() => setUserMenuOpen(false)}
+                    className="flex items-center gap-3 px-4 py-2.5 text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800"
+                  >
+                    <User className="h-4 w-4 text-slate-500 dark:text-slate-400" />
+                    <span>{t.profile}</span>
+                  </Link>
+
+                  <Link
+                    href="/settings"
+                    onClick={() => setUserMenuOpen(false)}
+                    className="flex items-center gap-3 px-4 py-2.5 text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800"
+                  >
+                    <Settings className="h-4 w-4 text-slate-500 dark:text-slate-400" />
+                    <span>{t.settings}</span>
+                  </Link>
+
+                  <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
+
                   <button
                     type="button"
                     onClick={handleLogout}
-                    className="flex w-full items-center gap-2 px-3 py-2 text-left text-red-600 hover:bg-red-50 dark:text-rose-400 dark:hover:bg-rose-950/40 cursor-pointer"
+                    className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-red-600 hover:bg-red-50 dark:text-rose-400 dark:hover:bg-rose-950/40 cursor-pointer"
                   >
-                    <LogOut className="h-3.5 w-3.5" />
-                    <span>Sign Out</span>
+                    <LogOut className="h-4 w-4" />
+                    <span>{t.logout}</span>
                   </button>
                 </div>
               )}
@@ -332,36 +603,49 @@ export function ErpShell({ children, activeModuleId }: ErpShellProps) {
             <div className="flex items-center gap-1 overflow-x-auto pt-1.5">
               <Link
                 href="/dashboard"
+                style={
+                  isDashboard
+                    ? {
+                        borderBottomColor: activeTheme.primary,
+                        color: darkMode ? undefined : activeTheme.primary,
+                      }
+                    : undefined
+                }
                 className={`px-3.5 py-2 text-xs font-semibold whitespace-nowrap border-b-2 transition ${
                   isDashboard
-                    ? "border-[#7a1818] text-[#7a1818] dark:border-rose-400 dark:text-rose-400"
+                    ? "dark:text-rose-300"
                     : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
                 }`}
               >
-                Dashboard
+                {t.dashboard}
               </Link>
               {openTabs.map((tabId) => {
-                const isTabActive = activeModuleId === tabId;
+                const isTabActive = activeTabKey === tabId;
                 return (
                   <div
                     key={tabId}
+                    style={
+                      isTabActive
+                        ? {
+                            borderBottomColor: activeTheme.primary,
+                            color: darkMode ? undefined : activeTheme.primary,
+                          }
+                        : undefined
+                    }
                     className={`group flex items-center gap-1.5 px-3 py-2 text-xs font-medium whitespace-nowrap border-b-2 transition ${
                       isTabActive
-                        ? "border-[#7a1818] text-[#7a1818] font-semibold dark:border-rose-400 dark:text-rose-400"
+                        ? "font-semibold dark:text-rose-300"
                         : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
                     }`}
                   >
-                    <Link href={`/modules/${tabId}`}>
-                      {getModuleDisplayName(tabId)}
+                    <Link href={getTabHref(tabId)}>
+                      {getTabLabel(tabId, t)}
                     </Link>
                     <button
                       type="button"
-                      onClick={() => {
-                        setOpenTabs((prev) => prev.filter((t) => t !== tabId));
-                        if (isTabActive) router.push("/dashboard");
-                      }}
+                      onClick={() => handleCloseTab(tabId)}
                       className="rounded p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-700 dark:hover:bg-slate-700 dark:hover:text-slate-200 cursor-pointer"
-                      aria-label={`Close ${getModuleDisplayName(tabId)} tab`}
+                      aria-label={`Close ${getTabLabel(tabId, t)} tab`}
                     >
                       <X className="h-3 w-3" />
                     </button>
@@ -373,10 +657,7 @@ export function ErpShell({ children, activeModuleId }: ErpShellProps) {
             {openTabs.length > 0 && (
               <button
                 type="button"
-                onClick={() => {
-                  setOpenTabs([]);
-                  router.push("/dashboard");
-                }}
+                onClick={handleClearTabs}
                 title="Close all module tabs"
                 className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
               >
@@ -394,11 +675,37 @@ export function ErpShell({ children, activeModuleId }: ErpShellProps) {
               className="hover:text-slate-800 dark:hover:text-slate-200 flex items-center gap-1"
             >
               <Home className="h-3.5 w-3.5" />
-              <span>Dashboard</span>
+              <span>{t.dashboard}</span>
             </Link>
-            {activeModuleId && (
+
+            {pageKey === "settings" && (
               <>
-                <span>/</span>
+                <ChevronRight className="h-3 w-3" />
+                <span className="font-semibold text-slate-700 dark:text-slate-200">
+                  {t.settings}
+                </span>
+              </>
+            )}
+
+            {pageKey === "profile" && (
+              <>
+                <ChevronRight className="h-3 w-3" />
+                <Link
+                  href="/settings"
+                  className="hover:text-slate-800 dark:hover:text-slate-200"
+                >
+                  {t.settings}
+                </Link>
+                <ChevronRight className="h-3 w-3" />
+                <span className="font-semibold text-slate-700 dark:text-slate-200">
+                  {t.profile}
+                </span>
+              </>
+            )}
+
+            {pageKey === "module" && activeModuleId && (
+              <>
+                <ChevronRight className="h-3 w-3" />
                 <span className="font-semibold text-slate-700 dark:text-slate-200">
                   {getModuleDisplayName(activeModuleId)}
                 </span>
@@ -410,12 +717,13 @@ export function ErpShell({ children, activeModuleId }: ErpShellProps) {
         </div>
       </div>
 
-      {/* Floating Maroon Quick Assistant Button */}
+      {/* Floating Assistant Button */}
       <button
         type="button"
         onClick={() => setAssistantOpen((v) => !v)}
         aria-label="Asset Assistant"
-        className="fixed bottom-5 right-5 z-40 flex h-12 w-12 items-center justify-center rounded-full bg-[#7a1818] text-white shadow-xl hover:bg-[#631212] transition cursor-pointer"
+        style={{ background: activeTheme.background }}
+        className="fixed bottom-5 right-5 z-40 flex h-12 w-12 items-center justify-center rounded-full text-white shadow-xl hover:opacity-90 transition cursor-pointer"
       >
         <MessageSquare className="h-5 w-5" />
       </button>
@@ -423,7 +731,10 @@ export function ErpShell({ children, activeModuleId }: ErpShellProps) {
       {assistantOpen && (
         <div className="fixed bottom-20 right-5 z-40 w-80 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-bold text-[#7a1818] dark:text-rose-400">
+            <span
+              style={{ color: darkMode ? undefined : activeTheme.primary }}
+              className="text-xs font-bold dark:text-rose-400"
+            >
               NEXORA Enterprises Assistant
             </span>
             <button

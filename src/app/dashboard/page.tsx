@@ -12,6 +12,8 @@ import {
 } from "lucide-react";
 import { ErpShell } from "@/components/ErpShell";
 import { ModuleIcon } from "@/components/ModuleIcon";
+import { useTheme } from "@/components/ThemeProvider";
+import { getTranslations } from "@/lib/i18n";
 import {
   ASSET_MODULES,
   formatINR,
@@ -64,6 +66,8 @@ const MONTHLY_MAINTENANCE_LAKHS = [
 ];
 
 export default function DashboardPage() {
+  const { settings, activeTheme } = useTheme();
+  const t = getTranslations(settings.language);
   const [selectedGroup, setSelectedGroup] = useState<"All" | ModuleGroup>("All");
   const [metrics, setMetrics] = useState<Record<string, MetricEntry>>({});
   const [dataSource, setDataSource] = useState<"supabase" | "local">("local");
@@ -98,7 +102,7 @@ export default function DashboardPage() {
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 mb-5">
         <div className="flex items-center gap-3">
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-            Dashboard
+            {t.dashboard}
           </h1>
           <span
             className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium border ${
@@ -122,13 +126,14 @@ export default function DashboardPage() {
                 key={grp}
                 type="button"
                 onClick={() => setSelectedGroup(grp)}
+                style={active ? { background: activeTheme.background } : undefined}
                 className={`rounded-lg px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
                   active
-                    ? "bg-[#7a1818] text-white shadow-sm"
+                    ? "text-white shadow-sm"
                     : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-300 dark:border-slate-700 dark:hover:bg-slate-800"
                 }`}
               >
-                {grp === "All" ? "All Modules (16)" : grp}
+                {grp === "All" ? t.allModules : grp}
               </button>
             );
           })}
@@ -207,7 +212,7 @@ export default function DashboardPage() {
           <div className="flex items-start justify-between gap-2">
             <div>
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                Capitalization Overview
+                {t.capitalizationOverview}
               </h3>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                 ₹ in Lakhs • click a month for detail
@@ -273,7 +278,7 @@ export default function DashboardPage() {
           <div className="flex items-start justify-between gap-2">
             <div>
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                Maintenance Overview
+                {t.maintenanceOverview}
               </h3>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                 ₹ in Lakhs • Preventive &amp; Breakdown spend
@@ -312,7 +317,7 @@ export default function DashboardPage() {
 
         <div className="lg:col-span-4 rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-3">
-            Asset Summary
+            {t.assetSummary}
           </h3>
           <div className="space-y-3">
             <div className="flex items-center justify-between">
