@@ -12,7 +12,9 @@ export function NexoraLogo({
   const titleColor =
     variant === "dark-bg"
       ? "text-white"
-      : "text-slate-800 dark:text-white";
+      : variant === "compact"
+      ? "text-slate-800 dark:text-white"
+      : "text-slate-800";
   const taglineColor =
     variant === "dark-bg"
       ? "text-slate-200"
