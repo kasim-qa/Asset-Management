@@ -15,6 +15,7 @@ import { ModuleIcon } from "@/components/ModuleIcon";
 import {
   ASSET_MODULES,
   formatINR,
+  getModuleDisplayName,
   type ModuleGroup,
 } from "@/lib/asset-modules";
 
@@ -96,18 +97,20 @@ export default function DashboardPage() {
       {/* Top Heading + Group Filter Pills */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 mb-5">
         <div className="flex items-center gap-3">
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
             Dashboard
           </h1>
           <span
             className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium border ${
               dataSource === "supabase"
-                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                : "bg-slate-100 text-slate-600 border-slate-200"
+                ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800"
+                : "bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700"
             }`}
           >
             <Database className="h-3 w-3" />
-            {dataSource === "supabase" ? "Supabase PostgreSQL" : "Local Store (Ready for Supabase)"}
+            {dataSource === "supabase"
+              ? "Supabase PostgreSQL"
+              : "Local Store (Ready for Supabase)"}
           </span>
         </div>
 
@@ -122,7 +125,7 @@ export default function DashboardPage() {
                 className={`rounded-lg px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
                   active
                     ? "bg-[#7a1818] text-white shadow-sm"
-                    : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"
+                    : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-300 dark:border-slate-700 dark:hover:bg-slate-800"
                 }`}
               >
                 {grp === "All" ? "All Modules (16)" : grp}
@@ -141,7 +144,7 @@ export default function DashboardPage() {
           return (
             <section key={groupName} className="space-y-3">
               <div className="flex items-center justify-between">
-                <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   {groupName} ({groupModules.length})
                 </h2>
               </div>
@@ -158,10 +161,9 @@ export default function DashboardPage() {
                     <Link
                       key={mod.id}
                       href={`/modules/${mod.id}`}
-                      className="group relative flex flex-col justify-between rounded-xl border border-slate-200/80 bg-white p-4 shadow-[0_2px_10px_rgba(15,23,42,0.03)] hover:shadow-md hover:border-slate-300 transition"
+                      className="group relative flex flex-col justify-between rounded-xl border border-slate-200/80 bg-white p-4 shadow-[0_2px_10px_rgba(15,23,42,0.03)] hover:shadow-md hover:border-slate-300 transition dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-700"
                     >
                       <div className="flex items-start gap-3.5">
-                        {/* Soft pastel circular icon badge inspired by Screenshot 2 */}
                         <div
                           className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${mod.tintBg} ${mod.tintText}`}
                         >
@@ -170,23 +172,23 @@ export default function DashboardPage() {
 
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center justify-between gap-1">
-                            <span className="truncate text-sm font-bold text-slate-900 group-hover:text-[#7a1818] transition">
-                              {mod.id}
+                            <span className="truncate text-sm font-bold text-slate-900 group-hover:text-[#7a1818] dark:text-white dark:group-hover:text-rose-400 transition">
+                              {getModuleDisplayName(mod.id)}
                             </span>
-                            <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-slate-300 group-hover:text-[#7a1818] transition" />
+                            <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-slate-300 group-hover:text-[#7a1818] dark:text-slate-600 dark:group-hover:text-rose-400 transition" />
                           </div>
-                          <p className="mt-0.5 text-xs font-medium text-slate-500 truncate">
+                          <p className="mt-0.5 text-xs font-medium text-slate-500 dark:text-slate-400 truncate">
                             {mod.purpose}
                           </p>
-                          <div className="mt-2 text-lg font-extrabold tracking-tight text-slate-900">
+                          <div className="mt-2 text-lg font-extrabold tracking-tight text-slate-900 dark:text-white">
                             {displayValue}
                           </div>
                         </div>
                       </div>
 
-                      <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
+                      <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
                         <span className="truncate">{mod.subLabel}</span>
-                        <span className="font-semibold text-emerald-700 shrink-0 ml-2">
+                        <span className="font-semibold text-emerald-700 dark:text-emerald-400 shrink-0 ml-2">
                           {stat?.count ?? 0} rows
                         </span>
                       </div>
@@ -199,23 +201,22 @@ export default function DashboardPage() {
         })}
       </div>
 
-      {/* Bottom Overview Charts & Business/Asset Summary Row matching Screenshot 2 */}
+      {/* Bottom Overview Charts & Asset Summary Row */}
       <div className="mt-7 grid grid-cols-1 lg:grid-cols-12 gap-4">
-        {/* Chart 1: Asset Capitalization Overview */}
-        <div className="lg:col-span-4 rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm">
+        <div className="lg:col-span-4 rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <h3 className="text-sm font-bold text-slate-900">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 Capitalization Overview
               </h3>
-              <p className="text-[11px] text-slate-500 mt-0.5">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                 ₹ in Lakhs • click a month for detail
               </p>
             </div>
             <select
               value={fyFilter}
               onChange={(e) => setFyFilter(e.target.value)}
-              className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 outline-none"
+              className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
             >
               <option>FY 2026-27</option>
               <option>FY 2025-26</option>
@@ -235,7 +236,7 @@ export default function DashboardPage() {
                   }
                   className="flex-1 flex flex-col items-center gap-1.5 group cursor-pointer"
                 >
-                  <span className="text-[9px] font-semibold text-slate-500 opacity-0 group-hover:opacity-100 transition">
+                  <span className="text-[9px] font-semibold text-slate-500 dark:text-slate-400 opacity-0 group-hover:opacity-100 transition">
                     ₹{item.value}L
                   </span>
                   <div className="w-full h-24 flex items-end">
@@ -243,12 +244,12 @@ export default function DashboardPage() {
                       style={{ height: `${heightPct}%` }}
                       className={`w-full rounded-t-md transition ${
                         isSelected
-                          ? "bg-[#7a1818]"
-                          : "bg-rose-200 group-hover:bg-[#7a1818]/80"
+                          ? "bg-[#7a1818] dark:bg-rose-500"
+                          : "bg-rose-200 group-hover:bg-[#7a1818]/80 dark:bg-rose-900/70 dark:group-hover:bg-rose-500"
                       }`}
                     />
                   </div>
-                  <span className="text-[10px] font-medium text-slate-500">
+                  <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
                     {item.month}
                   </span>
                 </button>
@@ -256,7 +257,7 @@ export default function DashboardPage() {
             })}
           </div>
           {activeMonth && (
-            <div className="mt-2 rounded-md bg-rose-50 px-2.5 py-1 text-[11px] text-[#7a1818] font-medium">
+            <div className="mt-2 rounded-md bg-rose-50 px-2.5 py-1 text-[11px] text-[#7a1818] font-medium dark:bg-rose-950/60 dark:text-rose-300">
               Selected {activeMonth} ({fyFilter}): ₹
               {
                 MONTHLY_CAPITALIZATION_LAKHS.find(
@@ -268,18 +269,17 @@ export default function DashboardPage() {
           )}
         </div>
 
-        {/* Chart 2: Maintenance Spend Overview */}
-        <div className="lg:col-span-4 rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm">
+        <div className="lg:col-span-4 rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <h3 className="text-sm font-bold text-slate-900">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 Maintenance Overview
               </h3>
-              <p className="text-[11px] text-slate-500 mt-0.5">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                 ₹ in Lakhs • Preventive &amp; Breakdown spend
               </p>
             </div>
-            <span className="rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600">
+            <span className="rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 dark:border-slate-700 dark:text-slate-300">
               {fyFilter}
             </span>
           </div>
@@ -292,16 +292,16 @@ export default function DashboardPage() {
                   key={item.month}
                   className="flex-1 flex flex-col items-center gap-1.5 group"
                 >
-                  <span className="text-[9px] font-semibold text-slate-500 opacity-0 group-hover:opacity-100 transition">
+                  <span className="text-[9px] font-semibold text-slate-500 dark:text-slate-400 opacity-0 group-hover:opacity-100 transition">
                     ₹{item.value}L
                   </span>
                   <div className="w-full h-24 flex items-end">
                     <div
                       style={{ height: `${heightPct}%` }}
-                      className="w-full rounded-t-md bg-sky-200 group-hover:bg-sky-600 transition"
+                      className="w-full rounded-t-md bg-sky-200 group-hover:bg-sky-600 dark:bg-sky-900/70 dark:group-hover:bg-sky-500 transition"
                     />
                   </div>
-                  <span className="text-[10px] font-medium text-slate-500">
+                  <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
                     {item.month}
                   </span>
                 </div>
@@ -310,9 +310,8 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        {/* Right Panel: Asset Summary matching "Business Summary" */}
-        <div className="lg:col-span-4 rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm">
-          <h3 className="text-sm font-bold text-slate-900 mb-3">
+        <div className="lg:col-span-4 rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-3">
             Asset Summary
           </h3>
           <div className="space-y-3">
@@ -321,11 +320,11 @@ export default function DashboardPage() {
                 <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-rose-100 text-rose-800">
                   <Building2 className="h-4 w-4" />
                 </span>
-                <span className="text-xs font-medium text-slate-600">
+                <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
                   Active Plants / Locations
                 </span>
               </div>
-              <span className="text-sm font-bold text-slate-900">
+              <span className="text-sm font-bold text-slate-900 dark:text-white">
                 {totalLocations}
               </span>
             </div>
@@ -335,11 +334,11 @@ export default function DashboardPage() {
                 <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-100 text-sky-700">
                   <Layers className="h-4 w-4" />
                 </span>
-                <span className="text-xs font-medium text-slate-600">
+                <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
                   Registered Industrial Assets
                 </span>
               </div>
-              <span className="text-sm font-bold text-slate-900">
+              <span className="text-sm font-bold text-slate-900 dark:text-white">
                 {totalAssets}
               </span>
             </div>
@@ -349,11 +348,11 @@ export default function DashboardPage() {
                 <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700">
                   <ShieldCheck className="h-4 w-4" />
                 </span>
-                <span className="text-xs font-medium text-slate-600">
+                <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
                   Insured Coverage
                 </span>
               </div>
-              <span className="text-sm font-bold text-slate-900">
+              <span className="text-sm font-bold text-slate-900 dark:text-white">
                 {formatINR(totalInsured)}
               </span>
             </div>
@@ -363,20 +362,20 @@ export default function DashboardPage() {
                 <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
                   <Wrench className="h-4 w-4" />
                 </span>
-                <span className="text-xs font-medium text-slate-600">
+                <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
                   Work Orders / Approvals
                 </span>
               </div>
-              <span className="text-sm font-bold text-slate-900">
+              <span className="text-sm font-bold text-slate-900 dark:text-white">
                 {totalWorkOrders} / {totalApprovals}
               </span>
             </div>
 
-            <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-500">
+            <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
                 Net Active Book Value
               </span>
-              <span className="text-sm font-extrabold text-[#7a1818]">
+              <span className="text-sm font-extrabold text-[#7a1818] dark:text-rose-400">
                 {formatINR(totalBookValue)}
               </span>
             </div>

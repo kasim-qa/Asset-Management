@@ -9,38 +9,31 @@ export function NexoraLogo({
   variant = "light-bg",
   showTagline = false,
 }: NexoraLogoProps) {
-  const titleColor = variant === "dark-bg" ? "text-white" : "text-slate-800";
+  const titleColor =
+    variant === "dark-bg"
+      ? "text-white"
+      : "text-slate-800 dark:text-white";
   const taglineColor =
-    variant === "dark-bg" ? "text-slate-200" : "text-slate-500";
+    variant === "dark-bg"
+      ? "text-slate-200"
+      : "text-slate-500 dark:text-slate-300";
 
   return (
     <div className="inline-flex flex-col select-none">
       <div className="flex items-center gap-2.5">
-        {/* Folded orange ribbon emblem matching Nexora Enterprise */}
+        {/* Folded orange ribbon emblem matching NEXORA Enterprises */}
         <svg
-          width="34"
-          height="34"
+          width="32"
+          height="32"
           viewBox="0 0 40 40"
           fill="none"
           xmlns="http://www.w3.org/2000/svg"
           aria-hidden="true"
         >
-          <path
-            d="M11 6L28 2L28 10L11 14Z"
-            fill="#FB923C"
-          />
-          <path
-            d="M11 14L28 10L24 19L7 23Z"
-            fill="#F97316"
-          />
-          <path
-            d="M11 22L28 18L24 27L7 31Z"
-            fill="#EA580C"
-          />
-          <path
-            d="M11 30L25 26.5L21 35L11 38Z"
-            fill="#C2410C"
-          />
+          <path d="M11 6L28 2L28 10L11 14Z" fill="#FB923C" />
+          <path d="M11 14L28 10L24 19L7 23Z" fill="#F97316" />
+          <path d="M11 22L28 18L24 27L7 31Z" fill="#EA580C" />
+          <path d="M11 30L25 26.5L21 35L11 38Z" fill="#C2410C" />
         </svg>
 
         <div className="flex flex-col leading-none">
@@ -52,11 +45,11 @@ export function NexoraLogo({
             NEXORA
           </span>
           <span
-            className={`font-semibold tracking-[0.26em] text-orange-500 mt-0.5 ${
-              variant === "compact" ? "text-[9px]" : "text-[10px]"
+            className={`font-semibold tracking-[0.18em] text-orange-500 mt-0.5 ${
+              variant === "compact" ? "text-[9.5px]" : "text-[10.5px]"
             }`}
           >
-            {variant === "compact" ? "E" : "ENTERPRISE..."}
+            Enterprises
           </span>
         </div>
       </div>

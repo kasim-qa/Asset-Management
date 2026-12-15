@@ -467,6 +467,10 @@ export function getModuleById(id: string): AssetModuleConfig | undefined {
   return ASSET_MODULES.find((m) => m.id.toLowerCase() === id.toLowerCase());
 }
 
+export function getModuleDisplayName(id: string): string {
+  return id.replace(/([a-z])([A-Z])/g, "$1 $2");
+}
+
 export function formatINR(amount: number): string {
   return new Intl.NumberFormat("en-IN", {
     style: "currency",

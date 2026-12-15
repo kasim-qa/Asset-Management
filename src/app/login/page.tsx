@@ -62,7 +62,6 @@ export default function LoginPage() {
         }
       }
 
-      // Demo / Enterprise local credential fallback for immediate preview
       if (
         (username.trim().toLowerCase() === "admin@nexora.com" ||
           username.trim().toLowerCase() === "admin") &&
@@ -90,22 +89,33 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="relative min-h-screen w-full overflow-hidden bg-gradient-to-br from-[#0b1324] via-[#122038] to-[#0a1220] text-white flex items-center justify-center p-4 sm:p-8 lg:p-12">
-      {/* Clean geometric accent facets (no background image) */}
+    <div className="relative min-h-screen w-full overflow-hidden bg-[#0b1324] text-white flex items-center justify-center p-4 sm:p-8 lg:p-12">
+      {/* Real-life Industrial Manufacturing Background Video */}
+      <video
+        autoPlay
+        loop
+        muted
+        playsInline
+        preload="auto"
+        className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+      >
+        <source src="/videos/factory-bg.mp4" type="video/mp4" />
+        <source
+          src="https://assets.mixkit.co/videos/14631/14631-720.mp4"
+          type="video/mp4"
+        />
+      </video>
+
+      {/* Dark industrial scrim + diagonal geometric accent overlays */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 overflow-hidden"
+        className="pointer-events-none absolute inset-0 overflow-hidden bg-gradient-to-r from-[#071121]/85 via-[#0b192e]/70 to-[#0a1324]/55"
       >
-        {/* Top-left subtle diagonal cut */}
-        <div className="absolute -top-24 -left-24 h-72 w-72 rotate-12 border border-sky-400/15 bg-sky-500/[0.04]" />
-        {/* Mid horizontal subtle hairline */}
-        <div className="absolute top-[74%] left-0 right-0 h-px bg-gradient-to-r from-sky-400/40 via-sky-300/10 to-transparent" />
-        {/* Bottom-left diagonal dark band */}
+        <div className="absolute top-[74%] left-0 right-0 h-px bg-gradient-to-r from-sky-400/50 via-sky-300/15 to-transparent" />
         <div
-          className="absolute bottom-0 left-0 right-0 h-32 bg-slate-950/60"
+          className="absolute bottom-0 left-0 right-0 h-32 bg-slate-950/65"
           style={{ clipPath: "polygon(0 0, 100% 65%, 100% 100%, 0% 100%)" }}
         />
-        {/* Bottom-right diagonal royal blue corner accent */}
         <div
           className="absolute bottom-0 right-0 h-56 w-80 bg-gradient-to-tl from-[#0284c7] via-[#0369a1]/80 to-transparent opacity-90"
           style={{ clipPath: "polygon(100% 0, 100% 100%, 0 100%)" }}
@@ -153,16 +163,15 @@ export default function LoginPage() {
           <NexoraLogo variant="dark-bg" showTagline />
 
           <div className="space-y-4">
-            <h1 className="text-4xl sm:text-5xl font-bold tracking-tight text-white">
-              Asset{" "}
-              <span className="text-[#0ea5e9]">Management</span>
+            <h1 className="text-4xl sm:text-5xl font-bold tracking-tight text-white drop-shadow-sm">
+              Asset <span className="text-[#0ea5e9]">Management</span>
             </h1>
 
             <p className="text-xl sm:text-2xl font-bold italic text-slate-100">
               Plan. Produce. Perform.
             </p>
 
-            <p className="max-w-md text-sm sm:text-base leading-relaxed text-slate-200">
+            <p className="max-w-md text-sm sm:text-base leading-relaxed text-slate-100/95">
               Streamline your production process, boost productivity and achieve
               more with our next-gen ERP solution.
             </p>
@@ -172,7 +181,7 @@ export default function LoginPage() {
             </p>
           </div>
 
-          {/* 4 Feature Highlights matching Screenshot 1 */}
+          {/* 4 Feature Highlights */}
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-5 pt-2 max-w-xl">
             <div className="flex flex-col gap-1.5">
               <Cpu className="h-5 w-5 text-white" />
@@ -203,7 +212,7 @@ export default function LoginPage() {
 
         {/* Right Login Card */}
         <div className="w-full max-w-[420px]">
-          <div className="rounded-2xl bg-slate-100/95 backdrop-blur-md px-7 py-8 sm:px-9 sm:py-9 text-slate-800 shadow-[0_24px_60px_rgba(0,0,0,0.45)] border border-white/60">
+          <div className="rounded-2xl bg-slate-100/92 backdrop-blur-md px-7 py-8 sm:px-9 sm:py-9 text-slate-800 shadow-[0_24px_60px_rgba(0,0,0,0.45)] border border-white/60">
             <div className="flex flex-col items-center text-center mb-6">
               <NexoraLogo variant="light-bg" />
               <h2 className="mt-4 text-2xl font-bold tracking-tight text-slate-900">
@@ -221,8 +230,7 @@ export default function LoginPage() {
             )}
 
             <form onSubmit={handleSignIn} className="space-y-4">
-              {/* Notched Fieldset Input: Username / Email */}
-              <fieldset className="rounded-md border border-slate-400/80 px-3 pb-2.5 pt-0.5 focus-within:border-[#0284c7] focus-within:ring-1 focus-within:ring-[#0284c7] transition bg-white/40">
+              <fieldset className="rounded-md border border-slate-400/80 px-3 pb-2.5 pt-0.5 focus-within:border-[#0284c7] focus-within:ring-1 focus-within:ring-[#0284c7] transition bg-white/60">
                 <legend className="px-1.5 text-[11px] font-medium text-slate-600">
                   Username / Email
                 </legend>
@@ -239,8 +247,7 @@ export default function LoginPage() {
                 </div>
               </fieldset>
 
-              {/* Notched Fieldset Input: Password */}
-              <fieldset className="rounded-md border border-slate-400/80 px-3 pb-2.5 pt-0.5 focus-within:border-[#0284c7] focus-within:ring-1 focus-within:ring-[#0284c7] transition bg-white/40">
+              <fieldset className="rounded-md border border-slate-400/80 px-3 pb-2.5 pt-0.5 focus-within:border-[#0284c7] focus-within:ring-1 focus-within:ring-[#0284c7] transition bg-white/60">
                 <legend className="px-1.5 text-[11px] font-medium text-slate-600">
                   Password
                 </legend>
@@ -269,7 +276,6 @@ export default function LoginPage() {
                 </div>
               </fieldset>
 
-              {/* Remember Me & Forgot Password */}
               <div className="flex items-center justify-between pt-0.5 text-xs">
                 <label className="flex items-center gap-2 text-slate-700 cursor-pointer select-none">
                   <input
@@ -290,7 +296,6 @@ export default function LoginPage() {
                 </button>
               </div>
 
-              {/* Sign In Button */}
               <button
                 type="submit"
                 disabled={loading}
@@ -301,14 +306,12 @@ export default function LoginPage() {
               </button>
             </form>
 
-            {/* OR Divider */}
             <div className="my-5 flex items-center gap-3">
               <div className="h-px flex-1 bg-slate-300" />
               <span className="text-[11px] font-medium text-slate-400">OR</span>
               <div className="h-px flex-1 bg-slate-300" />
             </div>
 
-            {/* Glowing Green Healthy Status Pill + Version + Copyright */}
             <div className="flex flex-col items-center gap-3">
               <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-100/90 px-4 py-1 text-xs font-semibold text-emerald-700 shadow-[0_0_20px_rgba(52,211,153,0.65)]">
                 <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
@@ -320,14 +323,13 @@ export default function LoginPage() {
               </span>
 
               <p className="text-center text-[11px] text-slate-500">
-                © 2026 Techconz Nexora Pvt Ltd. All rights reserved.
+                © 2026 NEXORA Enterprises Pvt Ltd. All rights reserved.
               </p>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Forgot Password Info Modal */}
       {forgotOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
           <div className="w-full max-w-sm rounded-xl bg-white p-6 text-slate-800 shadow-2xl">

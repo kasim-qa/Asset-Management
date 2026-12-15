@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
   --nx-maroon: #7f1d1d;
   --nx-maroon-dark: #631212;
@@ -13,6 +15,11 @@ body {
   font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
 }
 
+html.dark body {
+  background-color: #0b1120;
+  color: #f1f5f9;
+}
+
 /* Custom thin scrollbars for ERP sidebar and tables */
 ::-webkit-scrollbar {
   width: 6px;
@@ -24,6 +31,9 @@ body {
 ::-webkit-scrollbar-thumb {
   background: #cbd5e1;
   border-radius: 9999px;
+}
+html.dark ::-webkit-scrollbar-thumb {
+  background: #334155;
 }
 ::-webkit-scrollbar-thumb:hover {
   background: #94a3b8;
