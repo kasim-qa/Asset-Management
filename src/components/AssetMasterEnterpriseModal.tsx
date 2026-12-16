@@ -440,7 +440,11 @@ export function AssetMasterEnterpriseModal({
                   }}
                   style={
                     isSelected
-                      ? { background: activeTheme.background }
+                      ? {
+                          background: activeTheme.background,
+                          backgroundColor: activeTheme.primary,
+                          color: "#ffffff",
+                        }
                       : undefined
                   }
                   className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-xs transition cursor-pointer ${

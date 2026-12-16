@@ -69,7 +69,7 @@ export default function DashboardPage() {
   const { settings, activeTheme } = useTheme();
   const t = getTranslations(settings.language);
   const [selectedGroup, setSelectedGroup] = useState<"All" | ModuleGroup>("All");
-  const [metrics, setMetrics] = useState<Record<string, MetricEntry>>({});
+  const [metrics, setMetrics] = useState<Record<string, MetricEntry> | null>(null);
   const [dataSource, setDataSource] = useState<"supabase" | "local">("local");
   const [fyFilter, setFyFilter] = useState("FY 2026-27");
   const [activeMonth, setActiveMonth] = useState<string | null>(null);
@@ -89,12 +89,12 @@ export default function DashboardPage() {
     return [selectedGroup];
   }, [selectedGroup]);
 
-  const totalBookValue = metrics.AssetMaster?.totalAmount ?? 11177500;
-  const totalAssets = metrics.AssetMaster?.count ?? 4;
-  const totalLocations = metrics.AssetLocation?.count ?? 3;
-  const totalWorkOrders = metrics.MaintenanceWorkOrder?.count ?? 2;
-  const totalApprovals = metrics.AssetApproval?.count ?? 2;
-  const totalInsured = metrics.AssetInsurance?.totalAmount ?? 8000000;
+  const totalBookValue = metrics?.AssetMaster?.totalAmount ?? 11177500;
+  const totalAssets = metrics?.AssetMaster?.count ?? 4;
+  const totalLocations = metrics?.AssetLocation?.count ?? 3;
+  const totalWorkOrders = metrics?.MaintenanceWorkOrder?.count ?? 2;
+  const totalApprovals = metrics?.AssetApproval?.count ?? 2;
+  const totalInsured = metrics?.AssetInsurance?.totalAmount ?? 8000000;
 
   return (
     <ErpShell>
@@ -156,7 +156,7 @@ export default function DashboardPage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                 {groupModules.map((mod) => {
-                  const stat = metrics[mod.id];
+                  const stat = metrics ? metrics[mod.id] : undefined;
                   const loc = t.modules[mod.id];
                   const displayName =
                     loc?.name ?? getModuleDisplayName(mod.id);
@@ -165,10 +165,11 @@ export default function DashboardPage() {
                   const displayMetricLabel =
                     loc?.metricLabel ?? mod.metricLabel;
 
-                  const displayValue =
-                    mod.metricMode === "currency"
-                      ? formatINR(stat?.totalAmount ?? 0)
-                      : `${stat?.count ?? 0} ${displayMetricLabel}`;
+                  const displayValue = !metrics
+                    ? "—"
+                    : mod.metricMode === "currency"
+                    ? formatINR(stat?.totalAmount ?? 0)
+                    : `${stat?.count ?? 0} ${displayMetricLabel}`;
 
                   return (
                     <Link
@@ -202,7 +203,7 @@ export default function DashboardPage() {
                       <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
                         <span className="truncate">{displaySubLabel}</span>
                         <span className="font-semibold text-emerald-700 dark:text-emerald-400 shrink-0 ml-2">
-                          {stat?.count ?? 0} {t.rowsLabel}
+                          {metrics ? `${stat?.count ?? 0} ${t.rowsLabel}` : "…"}
                         </span>
                       </div>
                     </Link>
