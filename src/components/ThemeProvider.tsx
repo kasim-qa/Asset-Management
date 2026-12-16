@@ -254,16 +254,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     const next = { ...settings, ...patch };
     persist(next);
     if (patch.maxOpenTabs !== undefined) {
-      try {
-        const rawTabs = localStorage.getItem("nexora_open_tabs");
-        const arr = rawTabs ? (JSON.parse(rawTabs) as string[]) : [];
-        const limit = Math.max(1, Number(patch.maxOpenTabs) - 1);
-        const trimmed = arr.slice(-limit);
-        localStorage.setItem("nexora_open_tabs", JSON.stringify(trimmed));
-        window.dispatchEvent(new Event("nexora-tabs-updated"));
-      } catch {
-        // Ignore storage error
-      }
+      window.dispatchEvent(new Event("nexora-tabs-updated"));
     }
   }
 

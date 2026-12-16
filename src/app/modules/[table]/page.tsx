@@ -20,6 +20,7 @@ import { AssetMasterEnterpriseModal } from "@/components/AssetMasterEnterpriseMo
 import { AcquisitionWorkspace } from "@/components/AcquisitionWorkspace";
 import { DepreciationWorkspace } from "@/components/DepreciationWorkspace";
 import { DisposalWorkspace } from "@/components/DisposalWorkspace";
+import { buildAutoFillFromAsset360 } from "@/lib/asset-autofill";
 import { useTheme } from "@/components/ThemeProvider";
 import { getTranslations } from "@/lib/i18n";
 import {
@@ -221,6 +222,25 @@ export default function ModuleDocumentPage() {
   const displaySubLabel = loc?.subLabel ?? mod.subLabel;
   const displayGroup = t.groups[mod.group] ?? mod.group;
 
+  async function applyRelatedAssetDetails(tag: string) {
+    if (!mod || !tag) return;
+    const found = masterAssets.find((a) => String(a.asset_tag) === tag);
+    if (!found) return;
+    try {
+      const res = await fetch(`/api/asset-360/${encodeURIComponent(tag)}`);
+      const data = await res.json();
+      const auto = buildAutoFillFromAsset360(
+        mod.id,
+        found,
+        (data?.connected ?? {}) as Record<string, RecordRow[]>
+      );
+      setFormState((prev) => ({ ...prev, ...auto }));
+    } catch {
+      const auto = buildAutoFillFromAsset360(mod.id, found, {});
+      setFormState((prev) => ({ ...prev, ...auto }));
+    }
+  }
+
   function openCreateModal() {
     if (!mod) return;
     if (isAssetMaster) {
@@ -247,6 +267,9 @@ export default function ModuleDocumentPage() {
     setEditingRow(null);
     setFormState(initial);
     setModalOpen(true);
+    if (assetTagFilter) {
+      void applyRelatedAssetDetails(assetTagFilter);
+    }
   }
 
   function openEditModal(row: RecordRow) {
@@ -651,52 +674,7 @@ export default function ModuleDocumentPage() {
                           : ""
                       }
                       onChange={(e) => {
-                        const found = masterAssets.find(
-                          (a) => String(a.asset_tag) === e.target.value
-                        );
-                        if (!found) return;
-                        setFormState((prev) => ({
-                          ...prev,
-                          asset_tag: String(found.asset_tag ?? ""),
-                          ...(mod.fields.some((f) => f.key === "asset_name")
-                            ? { asset_name: String(found.asset_name ?? "") }
-                            : {}),
-                          ...(mod.fields.some((f) => f.key === "location_code")
-                            ? {
-                                location_code: String(
-                                  found.location_code ?? prev.location_code ?? ""
-                                ),
-                              }
-                            : {}),
-                          ...(mod.fields.some((f) => f.key === "from_location")
-                            ? {
-                                from_location: String(
-                                  found.location_code ?? prev.from_location ?? ""
-                                ),
-                              }
-                            : {}),
-                          ...(mod.fields.some((f) => f.key === "purchase_cost_inr")
-                            ? {
-                                purchase_cost_inr: String(
-                                  found.purchase_value_inr ?? "0"
-                                ),
-                              }
-                            : {}),
-                          ...(mod.fields.some((f) => f.key === "capitalized_cost_inr")
-                            ? {
-                                capitalized_cost_inr: String(
-                                  found.purchase_value_inr ?? "0"
-                                ),
-                              }
-                            : {}),
-                          ...(mod.fields.some((f) => f.key === "net_book_value_inr")
-                            ? {
-                                net_book_value_inr: String(
-                                  found.current_book_value_inr ?? "0"
-                                ),
-                              }
-                            : {}),
-                        }));
+                        void applyRelatedAssetDetails(e.target.value);
                       }}
                       className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 outline-none focus:border-[#7a1818] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                     >

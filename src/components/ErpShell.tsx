@@ -4,6 +4,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "re
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  AlertCircle,
   Bell,
   Building2,
   ChevronDown,
@@ -81,6 +82,8 @@ export function ErpShell({
   const [notifOpen, setNotifOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [tabMenuOpen, setTabMenuOpen] = useState(false);
+  const [tabLimitWarning, setTabLimitWarning] = useState("");
+  const tabWarningTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [assistantOpen, setAssistantOpen] = useState(false);
 
   useEffect(() => {
@@ -94,6 +97,7 @@ export function ErpShell({
       clearInterval(id);
       document.removeEventListener("fullscreenchange", onFsChange);
       if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
+      if (tabWarningTimerRef.current) clearTimeout(tabWarningTimerRef.current);
     };
   }, []);
 
@@ -155,20 +159,61 @@ export function ErpShell({
           ? "Settings"
           : activeModuleId;
 
-      if (currentTab) {
-        initial = [...initial.filter((tId) => tId !== currentTab), currentTab];
+      if (currentTab && !initial.includes(currentTab)) {
+        const totalOpenCount = 1 + initial.length;
+        if (totalOpenCount < settings.maxOpenTabs) {
+          initial = [...initial, currentTab];
+        }
       }
-      // Enforce maxOpenTabs strictly (Dashboard + module tabs <= maxOpenTabs)
-      const moduleTabLimit = Math.max(1, settings.maxOpenTabs - 1);
-      const trimmed = initial.slice(-moduleTabLimit);
-      setOpenTabs(trimmed);
-      localStorage.setItem("nexora_open_tabs", JSON.stringify(trimmed));
+      setOpenTabs(initial);
+      localStorage.setItem("nexora_open_tabs", JSON.stringify(initial));
     }
 
     syncTabs();
     window.addEventListener("nexora-tabs-updated", syncTabs);
     return () => window.removeEventListener("nexora-tabs-updated", syncTabs);
   }, [activeModuleId, pageKey, settings.maxOpenTabs]);
+
+  function resolveTargetTabFromHref(href: string): string | null {
+    if (!href || href.startsWith("http")) return null;
+    const cleanPath = href.split("?")[0].split("#")[0];
+    if (cleanPath === "/dashboard") return "Dashboard";
+    if (cleanPath === "/profile") return "Profile";
+    if (cleanPath === "/settings") return "Settings";
+    if (cleanPath.startsWith("/modules/")) {
+      return cleanPath.replace("/modules/", "").split("/")[0] || null;
+    }
+    return null;
+  }
+
+  function showTabLimitNotice(targetTabKey: string) {
+    const label = getTabLabel(targetTabKey, t);
+    setTabLimitWarning(
+      `Tab limit reached (${1 + openTabs.length}/${settings.maxOpenTabs}). Close an existing tab before opening "${label}".`
+    );
+    if (tabWarningTimerRef.current) clearTimeout(tabWarningTimerRef.current);
+    tabWarningTimerRef.current = setTimeout(() => {
+      setTabLimitWarning("");
+    }, 4500);
+  }
+
+  function handleGlobalLinkCapture(e: React.MouseEvent<HTMLDivElement>) {
+    const anchor = (e.target as HTMLElement | null)?.closest("a");
+    if (!anchor) return;
+    const href = anchor.getAttribute("href") ?? "";
+    const targetKey = resolveTargetTabFromHref(href);
+    if (!targetKey || targetKey === "Dashboard") return;
+
+    // Allow if tab is already open
+    if (openTabs.includes(targetKey)) return;
+
+    // Block opening new tab if limit is reached — keep existing tabs untouched
+    if (1 + openTabs.length >= settings.maxOpenTabs) {
+      e.preventDefault();
+      e.stopPropagation();
+      showTabLimitNotice(targetKey);
+    }
+  }
 
   const filteredModules = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -266,6 +311,7 @@ export function ErpShell({
   return (
     <div
       style={bodyFontStyleObj}
+      onClickCapture={handleGlobalLinkCapture}
       className="h-screen w-full overflow-hidden flex bg-[#f4f6f9] text-slate-800 dark:bg-slate-950 dark:text-slate-100"
     >
       {/* Stationary Left Sidebar — separate collapse button when open; hidden logo button expands when closed */}
@@ -872,6 +918,27 @@ export function ErpShell({
             </div>
           </div>
         </div>
+
+        {/* Tab Limit Reached Warning Banner */}
+        {tabLimitWarning && (
+          <div
+            role="alert"
+            className="shrink-0 flex items-center justify-between gap-3 border-b border-amber-300 bg-amber-50 px-4 sm:px-6 py-2 text-xs font-semibold text-amber-900 dark:border-amber-800 dark:bg-amber-950/80 dark:text-amber-200"
+          >
+            <div className="flex items-center gap-2">
+              <AlertCircle className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0" />
+              <span>{tabLimitWarning}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setTabLimitWarning("")}
+              className="rounded p-0.5 hover:bg-amber-200/70 dark:hover:bg-amber-900 cursor-pointer"
+              aria-label="Dismiss warning"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
 
         {/* Independently Scrollable Right Content Area */}
         <div className="flex-1 overflow-y-auto overflow-x-hidden">

@@ -1401,7 +1401,9 @@ export function AcquisitionWorkspace() {
                           (a) => String(a.asset_tag) === e.target.value
                         );
                         if (!found) return;
-                        const cost = String(found.purchase_value_inr ?? "0");
+                        const cost = Number(found.purchase_value_inr ?? 0);
+                        const book = Number(found.current_book_value_inr ?? cost);
+                        const salvage = Math.round(cost * 0.05);
                         setAcqForm((p) => ({
                           ...p,
                           asset_tag: String(found.asset_tag ?? ""),
@@ -1413,16 +1415,22 @@ export function AcquisitionWorkspace() {
                             found.location_code ?? p.location_code ?? "LOC-PUN-01"
                           ),
                           vendor_name: String(
-                            found.vendor_name ?? found.manufacturer ?? p.vendor_name ?? ""
+                            found.vendor_name ??
+                              found.manufacturer ??
+                              p.vendor_name ??
+                              ""
                           ),
-                          base_cost_inr:
-                            p.base_cost_inr === "0" || !p.base_cost_inr
-                              ? cost
-                              : p.base_cost_inr,
-                          capitalized_cost_inr:
-                            p.capitalized_cost_inr === "0" || !p.capitalized_cost_inr
-                              ? cost
-                              : p.capitalized_cost_inr,
+                          po_number: String(found.po_number ?? p.po_number ?? ""),
+                          invoice_number: String(
+                            found.supplier_invoice ?? p.invoice_number ?? ""
+                          ),
+                          base_cost_inr: String(cost),
+                          capitalized_cost_inr: String(cost),
+                          fair_market_value_inr: String(book || cost),
+                          salvage_value_inr: String(salvage),
+                          put_to_use_date: String(
+                            found.capitalization_date ?? p.put_to_use_date ?? ""
+                          ),
                         }));
                       }}
                       className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
@@ -1774,6 +1782,46 @@ export function AcquisitionWorkspace() {
               onSubmit={handleSaveStage}
               className="p-6 space-y-4 max-h-[75vh] overflow-y-auto"
             >
+              {purchaseStage === "pr" && masterAssets.length > 0 && (
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                    Link Existing Asset (Optional — auto-fills description, category &amp; cost)
+                  </label>
+                  <select
+                    defaultValue=""
+                    onChange={(e) => {
+                      const found = masterAssets.find(
+                        (a) => String(a.asset_tag) === e.target.value
+                      );
+                      if (!found) return;
+                      setStageForm((p) => ({
+                        ...p,
+                        asset_description: String(found.asset_name ?? ""),
+                        category_code: String(found.category_code ?? "CAT-MCH"),
+                        department: String(
+                          found.assigned_department ?? p.department ?? ""
+                        ),
+                        estimated_cost_inr: String(
+                          found.purchase_value_inr ?? "0"
+                        ),
+                      }));
+                    }}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  >
+                    <option value="">
+                      -- Select Existing Asset (Optional) --
+                    </option>
+                    {masterAssets.map((a) => (
+                      <option
+                        key={String(a.asset_tag)}
+                        value={String(a.asset_tag)}
+                      >
+                        {String(a.asset_tag)} — {String(a.asset_name)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {activeStageConfig.fields.map((f) => (
                   <div key={f.key}>
