@@ -30,6 +30,7 @@ function readLocalStore(): Record<string, RecordRow[]> {
       "AssetDepreciation",
       "DepreciationSchedule",
       "AssetAcquisition",
+      "AssetDisposal",
     ]) {
       if (Array.isArray(parsed[tbl]) && Array.isArray(INITIAL_SEED_DATA[tbl])) {
         parsed[tbl] = parsed[tbl].map((row) => {

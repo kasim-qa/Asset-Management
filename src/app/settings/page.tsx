@@ -34,11 +34,12 @@ export default function SettingsPage() {
 
   function handleCloseOtherTabs() {
     localStorage.setItem("nexora_open_tabs", JSON.stringify(["Settings"]));
-    router.refresh();
+    window.dispatchEvent(new Event("nexora-tabs-updated"));
   }
 
   function handleCloseAllTabs() {
     localStorage.setItem("nexora_open_tabs", JSON.stringify([]));
+    window.dispatchEvent(new Event("nexora-tabs-updated"));
     router.push("/dashboard");
   }
 
@@ -416,7 +417,7 @@ export default function SettingsPage() {
               {t.tabsHeading}
             </h2>
             <div className="text-xs font-medium text-slate-600 dark:text-slate-300 mb-3">
-              {t.maxOpenTabsLabel}: {settings.maxOpenTabs}
+              {t.maxOpenTabsLabel}: {settings.maxOpenTabs} (incl. Dashboard)
             </div>
             <input
               type="range"

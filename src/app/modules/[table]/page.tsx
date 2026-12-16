@@ -19,6 +19,7 @@ import { ModuleIcon } from "@/components/ModuleIcon";
 import { AssetMasterEnterpriseModal } from "@/components/AssetMasterEnterpriseModal";
 import { AcquisitionWorkspace } from "@/components/AcquisitionWorkspace";
 import { DepreciationWorkspace } from "@/components/DepreciationWorkspace";
+import { DisposalWorkspace } from "@/components/DisposalWorkspace";
 import { useTheme } from "@/components/ThemeProvider";
 import { getTranslations } from "@/lib/i18n";
 import {
@@ -94,6 +95,7 @@ export default function ModuleDocumentPage() {
   const [assetTagFilter, setAssetTagFilter] = useState("");
 
   const [rows, setRows] = useState<RecordRow[]>([]);
+  const [masterAssets, setMasterAssets] = useState<RecordRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
@@ -112,9 +114,14 @@ export default function ModuleDocumentPage() {
     if (!mod) return;
     setLoading(true);
     try {
-      const res = await fetch(`/api/modules/${mod.id}`);
+      const [res, astRes] = await Promise.all([
+        fetch(`/api/modules/${mod.id}`),
+        fetch("/api/modules/AssetMaster"),
+      ]);
       const data = await res.json();
+      const astData = await astRes.json();
       setRows(Array.isArray(data.rows) ? data.rows : []);
+      setMasterAssets(Array.isArray(astData.rows) ? astData.rows : []);
     } finally {
       setLoading(false);
     }
@@ -147,6 +154,10 @@ export default function ModuleDocumentPage() {
       )
     );
   }, [rows, search, assetTagFilter]);
+
+  if (mod && mod.id === "AssetDisposal") {
+    return <DisposalWorkspace />;
+  }
 
   if (mod && mod.id === "AssetAcquisition") {
     return (
@@ -625,6 +636,84 @@ export default function ModuleDocumentPage() {
               onSubmit={handleSave}
               className="p-6 space-y-4 max-h-[75vh] overflow-y-auto"
             >
+              {mod.fields.some((f) => f.key === "asset_tag") &&
+                masterAssets.length > 0 && (
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                      Select Existing Asset from Database
+                    </label>
+                    <select
+                      value={
+                        masterAssets.some(
+                          (a) => String(a.asset_tag) === formState.asset_tag
+                        )
+                          ? formState.asset_tag
+                          : ""
+                      }
+                      onChange={(e) => {
+                        const found = masterAssets.find(
+                          (a) => String(a.asset_tag) === e.target.value
+                        );
+                        if (!found) return;
+                        setFormState((prev) => ({
+                          ...prev,
+                          asset_tag: String(found.asset_tag ?? ""),
+                          ...(mod.fields.some((f) => f.key === "asset_name")
+                            ? { asset_name: String(found.asset_name ?? "") }
+                            : {}),
+                          ...(mod.fields.some((f) => f.key === "location_code")
+                            ? {
+                                location_code: String(
+                                  found.location_code ?? prev.location_code ?? ""
+                                ),
+                              }
+                            : {}),
+                          ...(mod.fields.some((f) => f.key === "from_location")
+                            ? {
+                                from_location: String(
+                                  found.location_code ?? prev.from_location ?? ""
+                                ),
+                              }
+                            : {}),
+                          ...(mod.fields.some((f) => f.key === "purchase_cost_inr")
+                            ? {
+                                purchase_cost_inr: String(
+                                  found.purchase_value_inr ?? "0"
+                                ),
+                              }
+                            : {}),
+                          ...(mod.fields.some((f) => f.key === "capitalized_cost_inr")
+                            ? {
+                                capitalized_cost_inr: String(
+                                  found.purchase_value_inr ?? "0"
+                                ),
+                              }
+                            : {}),
+                          ...(mod.fields.some((f) => f.key === "net_book_value_inr")
+                            ? {
+                                net_book_value_inr: String(
+                                  found.current_book_value_inr ?? "0"
+                                ),
+                              }
+                            : {}),
+                        }));
+                      }}
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 outline-none focus:border-[#7a1818] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                    >
+                      <option value="">
+                        -- Pick Existing Asset (auto-fills Tag &amp; Name) --
+                      </option>
+                      {masterAssets.map((a) => (
+                        <option
+                          key={String(a.asset_tag)}
+                          value={String(a.asset_tag)}
+                        >
+                          {String(a.asset_tag)} — {String(a.asset_name)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {mod.fields.map((field) => (
                   <div key={field.key}>

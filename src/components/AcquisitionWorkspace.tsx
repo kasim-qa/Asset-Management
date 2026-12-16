@@ -199,6 +199,7 @@ export function AcquisitionWorkspace() {
   const [notice, setNotice] = useState("");
 
   const [acquisitions, setAcquisitions] = useState<RecordRow[]>([]);
+  const [masterAssets, setMasterAssets] = useState<RecordRow[]>([]);
   const [prs, setPrs] = useState<RecordRow[]>([]);
   const [pos, setPos] = useState<RecordRow[]>([]);
   const [grns, setGrns] = useState<RecordRow[]>([]);
@@ -220,13 +221,14 @@ export function AcquisitionWorkspace() {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [acqR, prR, poR, grnR, invR, payR] = await Promise.all([
+      const [acqR, prR, poR, grnR, invR, payR, astR] = await Promise.all([
         fetch("/api/modules/AssetAcquisition").then((r) => r.json()),
         fetch("/api/modules/AssetPurchaseRequest").then((r) => r.json()),
         fetch("/api/modules/AssetPurchaseOrder").then((r) => r.json()),
         fetch("/api/modules/AssetGoodsReceipt").then((r) => r.json()),
         fetch("/api/modules/AssetPurchaseInvoice").then((r) => r.json()),
         fetch("/api/modules/AssetVendorPayment").then((r) => r.json()),
+        fetch("/api/modules/AssetMaster").then((r) => r.json()),
       ]);
       setAcquisitions(Array.isArray(acqR.rows) ? acqR.rows : []);
       setPrs(Array.isArray(prR.rows) ? prR.rows : []);
@@ -234,6 +236,7 @@ export function AcquisitionWorkspace() {
       setGrns(Array.isArray(grnR.rows) ? grnR.rows : []);
       setInvoices(Array.isArray(invR.rows) ? invR.rows : []);
       setPayments(Array.isArray(payR.rows) ? payR.rows : []);
+      setMasterAssets(Array.isArray(astR.rows) ? astR.rows : []);
     } finally {
       setLoading(false);
     }
@@ -1381,6 +1384,62 @@ export function AcquisitionWorkspace() {
 
               {acqStageTab === 2 && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] font-semibold mb-1">
+                      Select Existing Asset from Database (or type new below)
+                    </label>
+                    <select
+                      value={
+                        masterAssets.some(
+                          (a) => String(a.asset_tag) === acqForm.asset_tag
+                        )
+                          ? acqForm.asset_tag
+                          : ""
+                      }
+                      onChange={(e) => {
+                        const found = masterAssets.find(
+                          (a) => String(a.asset_tag) === e.target.value
+                        );
+                        if (!found) return;
+                        const cost = String(found.purchase_value_inr ?? "0");
+                        setAcqForm((p) => ({
+                          ...p,
+                          asset_tag: String(found.asset_tag ?? ""),
+                          asset_name: String(found.asset_name ?? ""),
+                          asset_category: String(
+                            found.category_code ?? p.asset_category ?? "CAT-MCH"
+                          ),
+                          location_code: String(
+                            found.location_code ?? p.location_code ?? "LOC-PUN-01"
+                          ),
+                          vendor_name: String(
+                            found.vendor_name ?? found.manufacturer ?? p.vendor_name ?? ""
+                          ),
+                          base_cost_inr:
+                            p.base_cost_inr === "0" || !p.base_cost_inr
+                              ? cost
+                              : p.base_cost_inr,
+                          capitalized_cost_inr:
+                            p.capitalized_cost_inr === "0" || !p.capitalized_cost_inr
+                              ? cost
+                              : p.capitalized_cost_inr,
+                        }));
+                      }}
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                    >
+                      <option value="">
+                        -- Choose existing Asset Master item (Optional) --
+                      </option>
+                      {masterAssets.map((a) => (
+                        <option
+                          key={String(a.asset_tag)}
+                          value={String(a.asset_tag)}
+                        >
+                          {String(a.asset_tag)} — {String(a.asset_name)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                   <div>
                     <label className="block text-[11px] font-semibold mb-1">
                       Asset Tag *

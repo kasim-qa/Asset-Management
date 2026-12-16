@@ -13,7 +13,9 @@ import {
   Home,
   LayoutGrid,
   LogOut,
+  Maximize2,
   MessageSquare,
+  Minimize2,
   Moon,
   MoreVertical,
   Palette,
@@ -67,6 +69,7 @@ export function ErpShell({
     return localStorage.getItem("nexora_sidebar_collapsed") === "true";
   });
   const [sidebarScrolling, setSidebarScrolling] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const navRef = useRef<HTMLElement>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -83,11 +86,24 @@ export function ErpShell({
   useEffect(() => {
     setNow(new Date());
     const id = setInterval(() => setNow(new Date()), 1000);
+    const onFsChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener("fullscreenchange", onFsChange);
     return () => {
       clearInterval(id);
+      document.removeEventListener("fullscreenchange", onFsChange);
       if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
     };
   }, []);
+
+  function toggleFullscreen() {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen?.().catch(() => {});
+    } else {
+      document.exitFullscreen?.().catch(() => {});
+    }
+  }
 
   function setCollapsedPersisted(next: boolean) {
     setSidebarCollapsed(next);
@@ -123,27 +139,35 @@ export function ErpShell({
   }
 
   useEffect(() => {
-    let initial: string[] = [];
-    try {
-      const saved = localStorage.getItem("nexora_open_tabs");
-      if (saved) initial = JSON.parse(saved) as string[];
-    } catch {
-      initial = [];
+    function syncTabs() {
+      let initial: string[] = [];
+      try {
+        const saved = localStorage.getItem("nexora_open_tabs");
+        if (saved) initial = JSON.parse(saved) as string[];
+      } catch {
+        initial = [];
+      }
+
+      const currentTab =
+        pageKey === "profile"
+          ? "Profile"
+          : pageKey === "settings"
+          ? "Settings"
+          : activeModuleId;
+
+      if (currentTab) {
+        initial = [...initial.filter((tId) => tId !== currentTab), currentTab];
+      }
+      // Enforce maxOpenTabs strictly (Dashboard + module tabs <= maxOpenTabs)
+      const moduleTabLimit = Math.max(1, settings.maxOpenTabs - 1);
+      const trimmed = initial.slice(-moduleTabLimit);
+      setOpenTabs(trimmed);
+      localStorage.setItem("nexora_open_tabs", JSON.stringify(trimmed));
     }
 
-    const currentTab =
-      pageKey === "profile"
-        ? "Profile"
-        : pageKey === "settings"
-        ? "Settings"
-        : activeModuleId;
-
-    if (currentTab && !initial.includes(currentTab)) {
-      initial = [...initial, currentTab];
-    }
-    const trimmed = initial.slice(-settings.maxOpenTabs);
-    setOpenTabs(trimmed);
-    localStorage.setItem("nexora_open_tabs", JSON.stringify(trimmed));
+    syncTabs();
+    window.addEventListener("nexora-tabs-updated", syncTabs);
+    return () => window.removeEventListener("nexora-tabs-updated", syncTabs);
   }, [activeModuleId, pageKey, settings.maxOpenTabs]);
 
   const filteredModules = useMemo(() => {
@@ -309,7 +333,12 @@ export function ErpShell({
             }`}
           >
             <LayoutGrid className="h-4 w-4 shrink-0 group-hover:scale-110 transition-transform" />
-            {!sidebarCollapsed && <span>{t.dashboard}</span>}
+            {!sidebarCollapsed && (
+              <>
+                <span className="flex-1">{t.dashboard}</span>
+                <ChevronRight className="h-3.5 w-3.5 opacity-60 shrink-0" />
+              </>
+            )}
           </Link>
 
           {!sidebarCollapsed && (
@@ -352,7 +381,10 @@ export function ErpShell({
                   <ModuleIcon name={mod.iconName} className="h-4 w-4" />
                 </span>
                 {!sidebarCollapsed && (
-                  <span className="truncate">{displayLabel}</span>
+                  <>
+                    <span className="truncate flex-1">{displayLabel}</span>
+                    <ChevronRight className="h-3.5 w-3.5 opacity-45 shrink-0" />
+                  </>
                 )}
               </Link>
             );
@@ -626,6 +658,31 @@ export function ErpShell({
                 </div>
               )}
             </div>
+
+            {/* 5. Full Screen Toggle (between Notification & Settings) */}
+            <button
+              type="button"
+              onClick={toggleFullscreen}
+              title={isFullscreen ? "Exit Full Screen" : "Enter Full Screen"}
+              aria-label={isFullscreen ? "Exit Full Screen" : "Enter Full Screen"}
+              className="flex h-8 w-8 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 cursor-pointer"
+            >
+              {isFullscreen ? (
+                <Minimize2 className="h-4 w-4" />
+              ) : (
+                <Maximize2 className="h-4 w-4" />
+              )}
+            </button>
+
+            {/* 6. Direct Settings Shortcut */}
+            <Link
+              href="/settings"
+              title={t.settings}
+              aria-label={t.settings}
+              className="flex h-8 w-8 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              <Settings className="h-4 w-4" />
+            </Link>
 
             {/* 5. Admin User Profile Dropdown */}
             <div className="relative">
