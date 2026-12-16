@@ -165,27 +165,39 @@ export default function SettingsPage() {
             <div className="text-xs font-medium text-slate-500 dark:text-slate-400 mb-2">
               {t.sidebar3dLabel}
             </div>
-            <div className="flex items-center gap-5 text-xs font-medium">
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="radio"
-                  name="sidebar3d"
-                  checked={settings.sidebar3dHover}
-                  onChange={() => updateSettings({ sidebar3dHover: true })}
-                  style={{ accentColor: activeTheme.primary }}
-                />
-                <span>{t.onLabel}</span>
-              </label>
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="radio"
-                  name="sidebar3d"
-                  checked={!settings.sidebar3dHover}
-                  onChange={() => updateSettings({ sidebar3dHover: false })}
-                  style={{ accentColor: activeTheme.primary }}
-                />
-                <span>{t.offLabel}</span>
-              </label>
+            <div className="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-50 dark:border-slate-700 dark:bg-slate-800">
+              <button
+                type="button"
+                onClick={() => updateSettings({ sidebar3dHover: true })}
+                style={
+                  settings.sidebar3dHover
+                    ? { background: activeTheme.background, color: "#ffffff" }
+                    : undefined
+                }
+                className={`rounded-md px-4 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                  settings.sidebar3dHover
+                    ? "shadow-sm"
+                    : "text-slate-500 hover:text-slate-800 dark:text-slate-400"
+                }`}
+              >
+                {t.onLabel}
+              </button>
+              <button
+                type="button"
+                onClick={() => updateSettings({ sidebar3dHover: false })}
+                style={
+                  !settings.sidebar3dHover
+                    ? { background: activeTheme.background, color: "#ffffff" }
+                    : undefined
+                }
+                className={`rounded-md px-4 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                  !settings.sidebar3dHover
+                    ? "shadow-sm"
+                    : "text-slate-500 hover:text-slate-800 dark:text-slate-400"
+                }`}
+              >
+                {t.offLabel}
+              </button>
             </div>
           </div>
 
@@ -193,27 +205,39 @@ export default function SettingsPage() {
             <div className="text-xs font-medium text-slate-500 dark:text-slate-400 mb-2">
               {t.sidebarColorsLabel}
             </div>
-            <div className="flex items-center gap-5 text-xs font-medium">
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="radio"
-                  name="sidebarColors"
-                  checked={settings.sidebarIconColors}
-                  onChange={() => updateSettings({ sidebarIconColors: true })}
-                  style={{ accentColor: activeTheme.primary }}
-                />
-                <span>{t.onLabel}</span>
-              </label>
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="radio"
-                  name="sidebarColors"
-                  checked={!settings.sidebarIconColors}
-                  onChange={() => updateSettings({ sidebarIconColors: false })}
-                  style={{ accentColor: activeTheme.primary }}
-                />
-                <span>{t.offLabel}</span>
-              </label>
+            <div className="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-50 dark:border-slate-700 dark:bg-slate-800">
+              <button
+                type="button"
+                onClick={() => updateSettings({ sidebarIconColors: true })}
+                style={
+                  settings.sidebarIconColors
+                    ? { background: activeTheme.background, color: "#ffffff" }
+                    : undefined
+                }
+                className={`rounded-md px-4 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                  settings.sidebarIconColors
+                    ? "shadow-sm"
+                    : "text-slate-500 hover:text-slate-800 dark:text-slate-400"
+                }`}
+              >
+                {t.onLabel}
+              </button>
+              <button
+                type="button"
+                onClick={() => updateSettings({ sidebarIconColors: false })}
+                style={
+                  !settings.sidebarIconColors
+                    ? { background: activeTheme.background, color: "#ffffff" }
+                    : undefined
+                }
+                className={`rounded-md px-4 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                  !settings.sidebarIconColors
+                    ? "shadow-sm"
+                    : "text-slate-500 hover:text-slate-800 dark:text-slate-400"
+                }`}
+              >
+                {t.offLabel}
+              </button>
             </div>
           </div>
         </div>
@@ -437,27 +461,39 @@ export default function SettingsPage() {
             <div className="text-xs font-medium text-slate-500 dark:text-slate-400 mb-2">
               {t.smartAddLabel}
             </div>
-            <div className="flex items-center gap-5 text-xs font-medium">
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="radio"
-                  name="smartAdd"
-                  checked={settings.smartAdd}
-                  onChange={() => updateSettings({ smartAdd: true })}
-                  style={{ accentColor: activeTheme.primary }}
-                />
-                <span>{t.onLabel}</span>
-              </label>
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="radio"
-                  name="smartAdd"
-                  checked={!settings.smartAdd}
-                  onChange={() => updateSettings({ smartAdd: false })}
-                  style={{ accentColor: activeTheme.primary }}
-                />
-                <span>{t.offLabel}</span>
-              </label>
+            <div className="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-50 dark:border-slate-700 dark:bg-slate-800">
+              <button
+                type="button"
+                onClick={() => updateSettings({ smartAdd: true })}
+                style={
+                  settings.smartAdd
+                    ? { background: activeTheme.background, color: "#ffffff" }
+                    : undefined
+                }
+                className={`rounded-md px-4 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                  settings.smartAdd
+                    ? "shadow-sm"
+                    : "text-slate-500 hover:text-slate-800 dark:text-slate-400"
+                }`}
+              >
+                {t.onLabel}
+              </button>
+              <button
+                type="button"
+                onClick={() => updateSettings({ smartAdd: false })}
+                style={
+                  !settings.smartAdd
+                    ? { background: activeTheme.background, color: "#ffffff" }
+                    : undefined
+                }
+                className={`rounded-md px-4 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                  !settings.smartAdd
+                    ? "shadow-sm"
+                    : "text-slate-500 hover:text-slate-800 dark:text-slate-400"
+                }`}
+              >
+                {t.offLabel}
+              </button>
             </div>
           </div>
 
@@ -465,27 +501,39 @@ export default function SettingsPage() {
             <div className="text-xs font-medium text-slate-500 dark:text-slate-400 mb-2">
               {t.masterQuickLinkLabel}
             </div>
-            <div className="flex items-center gap-5 text-xs font-medium">
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="radio"
-                  name="masterQuickLink"
-                  checked={settings.masterQuickLink}
-                  onChange={() => updateSettings({ masterQuickLink: true })}
-                  style={{ accentColor: activeTheme.primary }}
-                />
-                <span>{t.onLabel}</span>
-              </label>
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="radio"
-                  name="masterQuickLink"
-                  checked={!settings.masterQuickLink}
-                  onChange={() => updateSettings({ masterQuickLink: false })}
-                  style={{ accentColor: activeTheme.primary }}
-                />
-                <span>{t.offLabel}</span>
-              </label>
+            <div className="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-50 dark:border-slate-700 dark:bg-slate-800">
+              <button
+                type="button"
+                onClick={() => updateSettings({ masterQuickLink: true })}
+                style={
+                  settings.masterQuickLink
+                    ? { background: activeTheme.background, color: "#ffffff" }
+                    : undefined
+                }
+                className={`rounded-md px-4 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                  settings.masterQuickLink
+                    ? "shadow-sm"
+                    : "text-slate-500 hover:text-slate-800 dark:text-slate-400"
+                }`}
+              >
+                {t.onLabel}
+              </button>
+              <button
+                type="button"
+                onClick={() => updateSettings({ masterQuickLink: false })}
+                style={
+                  !settings.masterQuickLink
+                    ? { background: activeTheme.background, color: "#ffffff" }
+                    : undefined
+                }
+                className={`rounded-md px-4 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                  !settings.masterQuickLink
+                    ? "shadow-sm"
+                    : "text-slate-500 hover:text-slate-800 dark:text-slate-400"
+                }`}
+              >
+                {t.offLabel}
+              </button>
             </div>
           </div>
         </div>

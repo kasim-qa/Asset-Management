@@ -1,12 +1,13 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   Bell,
   Building2,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   Globe,
   Home,
@@ -62,6 +63,7 @@ export function ErpShell({
   const t = getTranslations(settings.language);
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const navRef = useRef<HTMLElement>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchFocused, setSearchFocused] = useState(false);
   const [openTabs, setOpenTabs] = useState<string[]>([]);
@@ -78,6 +80,36 @@ export function ErpShell({
     const id = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(id);
   }, []);
+
+  // Persist sidebar collapsed state
+  useEffect(() => {
+    const savedCollapsed = localStorage.getItem("nexora_sidebar_collapsed") === "true";
+    setSidebarCollapsed(savedCollapsed);
+  }, []);
+
+  function setCollapsedPersisted(next: boolean) {
+    setSidebarCollapsed(next);
+    localStorage.setItem("nexora_sidebar_collapsed", String(next));
+  }
+
+  // Restore exact sidebar scrollTop on navigation so lower modules never jump upward
+  useLayoutEffect(() => {
+    const el = navRef.current;
+    if (!el) return;
+    const savedScroll = Number(sessionStorage.getItem("nexora_sidebar_scroll") || "0");
+    if (savedScroll > 0) {
+      el.scrollTop = savedScroll;
+    }
+  }, [pathname]);
+
+  function handleSidebarScroll() {
+    if (navRef.current) {
+      sessionStorage.setItem(
+        "nexora_sidebar_scroll",
+        String(navRef.current.scrollTop)
+      );
+    }
+  }
 
   useEffect(() => {
     let initial: string[] = [];
@@ -201,29 +233,48 @@ export function ErpShell({
       style={bodyFontStyleObj}
       className="h-screen w-full overflow-hidden flex bg-[#f4f6f9] text-slate-800 dark:bg-slate-950 dark:text-slate-100"
     >
-      {/* Stationary Left Sidebar — toggle collapse/expand by touching the logo */}
+      {/* Stationary Left Sidebar — separate collapse button when open; hidden logo button expands when closed */}
       <aside
         style={sidebarFontStyleObj}
         className={`${
           sidebarCollapsed ? "w-[74px]" : "w-[252px]"
         } shrink-0 h-full flex flex-col border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 select-none transition-all duration-200`}
       >
-        {/* Logo Toggle Button */}
-        <div className="h-14 shrink-0 px-4 flex items-center border-b border-slate-100 dark:border-slate-800">
-          <button
-            type="button"
-            onClick={() => setSidebarCollapsed((v) => !v)}
-            title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-            aria-label="Toggle sidebar"
-            className={`flex items-center cursor-pointer rounded-md transition hover:opacity-85 ${
-              sidebarCollapsed ? "mx-auto" : "w-full"
-            }`}
-          >
-            <NexoraLogo variant="compact" iconOnly={sidebarCollapsed} />
-          </button>
+        {/* Header: separate Collapse button when open; touch Logo to open when closed */}
+        <div className="h-14 shrink-0 px-3.5 flex items-center justify-between border-b border-slate-100 dark:border-slate-800">
+          {sidebarCollapsed ? (
+            <button
+              type="button"
+              onClick={() => setCollapsedPersisted(false)}
+              title="Open sidebar"
+              aria-label="Open sidebar"
+              className="mx-auto flex items-center justify-center rounded-md p-1 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+            >
+              <NexoraLogo variant="compact" iconOnly />
+            </button>
+          ) : (
+            <>
+              <Link href="/dashboard" className="flex items-center">
+                <NexoraLogo variant="compact" />
+              </Link>
+              <button
+                type="button"
+                onClick={() => setCollapsedPersisted(true)}
+                title="Collapse sidebar"
+                aria-label="Collapse sidebar"
+                className="flex h-7 w-7 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 shadow-sm hover:bg-slate-50 hover:text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 cursor-pointer"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+            </>
+          )}
         </div>
 
-        <nav className="flex-1 overflow-y-auto overflow-x-hidden px-2.5 py-3 space-y-1">
+        <nav
+          ref={navRef}
+          onScroll={handleSidebarScroll}
+          className="flex-1 overflow-y-auto overflow-x-hidden px-3 py-3 space-y-1 scroll-smooth"
+        >
           <Link
             href="/dashboard"
             title={t.dashboard}

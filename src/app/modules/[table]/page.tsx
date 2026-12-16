@@ -17,6 +17,7 @@ import {
 import { ErpShell } from "@/components/ErpShell";
 import { ModuleIcon } from "@/components/ModuleIcon";
 import { AssetMasterEnterpriseModal } from "@/components/AssetMasterEnterpriseModal";
+import { DepreciationWorkspace } from "@/components/DepreciationWorkspace";
 import { useTheme } from "@/components/ThemeProvider";
 import { getTranslations } from "@/lib/i18n";
 import {
@@ -133,6 +134,18 @@ function ModuleDocumentContent() {
       )
     );
   }, [rows, search, assetTagFilter]);
+
+  if (mod && (mod.id === "AssetDepreciation" || mod.id === "DepreciationSchedule")) {
+    return (
+      <DepreciationWorkspace
+        initialTab={
+          mod.id === "DepreciationSchedule" ? "schedule" : "transactions"
+        }
+        activeModuleId={mod.id}
+        assetTagFilter={assetTagFilter}
+      />
+    );
+  }
 
   if (!mod) {
     return (

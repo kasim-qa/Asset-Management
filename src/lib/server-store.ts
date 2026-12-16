@@ -24,15 +24,17 @@ function readLocalStore(): Record<string, RecordRow[]> {
         updated = true;
       }
     }
-    // Backfill newly added 18-section AssetMaster fields onto existing seeded IDs
-    if (Array.isArray(parsed.AssetMaster)) {
-      parsed.AssetMaster = parsed.AssetMaster.map((row) => {
-        const seedMatch = INITIAL_SEED_DATA.AssetMaster.find(
-          (s) => s.id === row.id || s.asset_tag === row.asset_tag
-        );
-        if (!seedMatch) return row;
-        return { ...seedMatch, ...row };
-      });
+    // Backfill newly added 18-section AssetMaster & Depreciation fields onto existing seeded IDs
+    for (const tbl of ["AssetMaster", "AssetDepreciation", "DepreciationSchedule"]) {
+      if (Array.isArray(parsed[tbl]) && Array.isArray(INITIAL_SEED_DATA[tbl])) {
+        parsed[tbl] = parsed[tbl].map((row) => {
+          const seedMatch = INITIAL_SEED_DATA[tbl].find(
+            (s) => s.id === row.id || s.asset_tag === row.asset_tag
+          );
+          if (!seedMatch) return row;
+          return { ...seedMatch, ...row };
+        });
+      }
     }
     if (updated) {
       fs.writeFileSync(LOCAL_STORE_FILE, JSON.stringify(parsed, null, 2), "utf8");

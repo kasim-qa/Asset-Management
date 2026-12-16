@@ -26,10 +26,11 @@ html.dark body {
     box-shadow 0.18s cubic-bezier(0.22, 1, 0.36, 1),
     background-color 0.15s ease;
   transform-style: preserve-3d;
+  will-change: transform;
 }
 
 .sidebar-3d-item:hover {
-  transform: perspective(600px) translateZ(8px) translateX(4px) scale(1.015);
+  transform: perspective(600px) translateZ(6px) translateX(3px) scale(1.012);
   box-shadow: 0 8px 16px -4px rgba(15, 23, 42, 0.14),
     0 2px 6px -1px rgba(15, 23, 42, 0.08);
 }
