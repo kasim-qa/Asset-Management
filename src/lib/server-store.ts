@@ -16,7 +16,28 @@ function readLocalStore(): Record<string, RecordRow[]> {
       return structuredClone(INITIAL_SEED_DATA);
     }
     const raw = fs.readFileSync(LOCAL_STORE_FILE, "utf8");
-    return JSON.parse(raw) as Record<string, RecordRow[]>;
+    const parsed = JSON.parse(raw) as Record<string, RecordRow[]>;
+    let updated = false;
+    for (const [key, seedRows] of Object.entries(INITIAL_SEED_DATA)) {
+      if (!parsed[key] || parsed[key].length === 0) {
+        parsed[key] = structuredClone(seedRows);
+        updated = true;
+      }
+    }
+    // Backfill newly added 18-section AssetMaster fields onto existing seeded IDs
+    if (Array.isArray(parsed.AssetMaster)) {
+      parsed.AssetMaster = parsed.AssetMaster.map((row) => {
+        const seedMatch = INITIAL_SEED_DATA.AssetMaster.find(
+          (s) => s.id === row.id || s.asset_tag === row.asset_tag
+        );
+        if (!seedMatch) return row;
+        return { ...seedMatch, ...row };
+      });
+    }
+    if (updated) {
+      fs.writeFileSync(LOCAL_STORE_FILE, JSON.stringify(parsed, null, 2), "utf8");
+    }
+    return parsed;
   } catch {
     return structuredClone(INITIAL_SEED_DATA);
   }

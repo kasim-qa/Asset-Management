@@ -128,9 +128,33 @@ export interface TranslationDict {
 const EN_MODULES: Record<string, ModuleLocaleInfo> = {
   AssetMaster: {
     name: "Asset Master",
-    purpose: "Main asset information",
-    subLabel: "Active industrial assets",
+    purpose: "Basic & complete 18-section asset master",
+    subLabel: "18-section enterprise master",
     metricLabel: "Book Value",
+  },
+  AssetFinancial: {
+    name: "Asset Financial",
+    purpose: "Financial information",
+    subLabel: "Capitalization, salvage & WDV",
+    metricLabel: "Net Book Value",
+  },
+  AssetAccounting: {
+    name: "Asset Accounting",
+    purpose: "GL mapping",
+    subLabel: "GL accounts, cost & profit centers",
+    metricLabel: "GL Mappings",
+  },
+  AssetLocationHistory: {
+    name: "Asset Location History",
+    purpose: "Location history",
+    subLabel: "Branch, floor, bin & GPS trail",
+    metricLabel: "Location Logs",
+  },
+  AssetWarranty: {
+    name: "Asset Warranty",
+    purpose: "Warranty records",
+    subLabel: "OEM coverage & service contacts",
+    metricLabel: "Warranties",
   },
   AssetCategory: {
     name: "Asset Category",
@@ -227,7 +251,7 @@ const EN_MODULES: Record<string, ModuleLocaleInfo> = {
 const DICTIONARIES: Record<LanguageCode, TranslationDict> = {
   en: {
     dashboard: "Dashboard",
-    assetModules: "Asset Modules (16)",
+    assetModules: "Asset Modules (20)",
     searchPlaceholder: "Search menus, tables, features...",
     noMatchingTables: "No matching asset tables",
     currentCompany: "Current Company",
@@ -264,7 +288,7 @@ const DICTIONARIES: Record<LanguageCode, TranslationDict> = {
     close: "Close",
     localStoreBadge: "Local Store (Ready for Supabase)",
     supabaseBadge: "Supabase PostgreSQL",
-    allModules: "All Modules (16)",
+    allModules: "All Modules (20)",
     groups: {
       "Core Registry": "Core Registry",
       "Lifecycle & Finance": "Lifecycle & Finance",
@@ -329,7 +353,7 @@ const DICTIONARIES: Record<LanguageCode, TranslationDict> = {
   },
   ta: {
     dashboard: "டாஷ்போர்டு",
-    assetModules: "சொத்து தொகுதிகள் (16)",
+    assetModules: "சொத்து தொகுதிகள் (20)",
     searchPlaceholder: "மெனு, அட்டவணைகளைத் தேடுங்கள்...",
     noMatchingTables: "பொருந்தும் அட்டவணைகள் இல்லை",
     currentCompany: "தற்போதைய நிறுவனம்",
@@ -366,7 +390,7 @@ const DICTIONARIES: Record<LanguageCode, TranslationDict> = {
     close: "மூடு",
     localStoreBadge: "உள்ளூர் சேமிப்பகம் (Supabase தயார்)",
     supabaseBadge: "Supabase PostgreSQL",
-    allModules: "அனைத்து தொகுதிகள் (16)",
+    allModules: "அனைத்து தொகுதிகள் (20)",
     groups: {
       "Core Registry": "முதன்மை பதிவு",
       "Lifecycle & Finance": "ஆயுட்காலம் & நிதி",
@@ -430,9 +454,33 @@ const DICTIONARIES: Record<LanguageCode, TranslationDict> = {
     modules: {
       AssetMaster: {
         name: "சொத்து முதன்மை",
-        purpose: "முக்கிய சொத்து தகவல்கள்",
-        subLabel: "செயல்படும் தொழில்துறை சொத்துகள்",
+        purpose: "முக்கிய சொத்து & 18 பிரிவு விவரங்கள்",
+        subLabel: "18 பிரிவு நிறுவன முதன்மை பதிவு",
         metricLabel: "புத்தக மதிப்பு",
+      },
+      AssetFinancial: {
+        name: "சொத்து நிதி",
+        purpose: "நிதி தகவல்கள்",
+        subLabel: "மூலதனம், எஞ்சிய மதிப்பு & WDV",
+        metricLabel: "நிகர புத்தக மதிப்பு",
+      },
+      AssetAccounting: {
+        name: "சொத்து கணக்கியல்",
+        purpose: "GL கணக்கு இணைப்பு",
+        subLabel: "GL கணக்குகள் & செலவு மையம்",
+        metricLabel: "GL இணைப்புகள்",
+      },
+      AssetLocationHistory: {
+        name: "சொத்து இட வரலாறு",
+        purpose: "இருப்பிட வரலாறு",
+        subLabel: "கிளை, தளம், பின் & GPS பதிவு",
+        metricLabel: "இடப் பதிவுகள்",
+      },
+      AssetWarranty: {
+        name: "சொத்து உத்தரவாதம்",
+        purpose: "உத்தரவாத பதிவுகள்",
+        subLabel: "OEM காப்பீடு & சேவை தொடர்பு",
+        metricLabel: "உத்தரவாதங்கள்",
       },
       AssetCategory: {
         name: "சொத்து வகை",
@@ -528,7 +576,7 @@ const DICTIONARIES: Record<LanguageCode, TranslationDict> = {
   },
   hi: {
     dashboard: "डैशबोर्ड",
-    assetModules: "एसेट मॉड्यूल (16)",
+    assetModules: "एसेट मॉड्यूल (20)",
     searchPlaceholder: "मेनू, टेबल, फ़ीचर खोजें...",
     noMatchingTables: "कोई मेल खाती एसेट टेबल नहीं मिली",
     currentCompany: "वर्तमान कंपनी",
@@ -565,7 +613,7 @@ const DICTIONARIES: Record<LanguageCode, TranslationDict> = {
     close: "बंद करें",
     localStoreBadge: "लोकल स्टोर (Supabase के लिए तैयार)",
     supabaseBadge: "Supabase PostgreSQL",
-    allModules: "सभी मॉड्यूल (16)",
+    allModules: "सभी मॉड्यूल (20)",
     groups: {
       "Core Registry": "मुख्य रजिस्ट्री",
       "Lifecycle & Finance": "जीवनचक्र एवं वित्त",
@@ -629,9 +677,33 @@ const DICTIONARIES: Record<LanguageCode, TranslationDict> = {
     modules: {
       AssetMaster: {
         name: "एसेट मास्टर",
-        purpose: "मुख्य संपत्ति जानकारी",
-        subLabel: "सक्रिय औद्योगिक संपत्तियाँ",
+        purpose: "मुख्य संपत्ति और 18-खंड विवरण",
+        subLabel: "18-खंड एंटरप्राइज़ मास्टर",
         metricLabel: "बही मूल्य",
+      },
+      AssetFinancial: {
+        name: "एसेट वित्तीय",
+        purpose: "वित्तीय जानकारी",
+        subLabel: "पूंजीकरण, अवशिष्ट मूल्य व WDV",
+        metricLabel: "शुद्ध बही मूल्य",
+      },
+      AssetAccounting: {
+        name: "एसेट लेखांकन",
+        purpose: "GL खाता मैपिंग",
+        subLabel: "GL खाते, लागत व लाभ केंद्र",
+        metricLabel: "GL मैपिंग",
+      },
+      AssetLocationHistory: {
+        name: "एसेट स्थान इतिहास",
+        purpose: "स्थान इतिहास",
+        subLabel: "शाखा, तल, बिन व GPS ट्रैक",
+        metricLabel: "स्थान लॉग",
+      },
+      AssetWarranty: {
+        name: "एसेट वारंटी",
+        purpose: "वारंटी रिकॉर्ड",
+        subLabel: "OEM कवरेज व सेवा संपर्क",
+        metricLabel: "वारंटी",
       },
       AssetCategory: {
         name: "एसेट श्रेणी",
@@ -727,7 +799,7 @@ const DICTIONARIES: Record<LanguageCode, TranslationDict> = {
   },
   ml: {
     dashboard: "ഡാഷ്ബോർഡ്",
-    assetModules: "അസറ്റ് മൊഡ്യൂളുകൾ (16)",
+    assetModules: "അസറ്റ് മൊഡ്യൂളുകൾ (20)",
     searchPlaceholder: "മെനുകൾ, പട്ടികകൾ തിരയുക...",
     noMatchingTables: "പൊരുത്തപ്പെടുന്ന പട്ടികകളില്ല",
     currentCompany: "നിലവിലെ കമ്പനി",
@@ -764,7 +836,7 @@ const DICTIONARIES: Record<LanguageCode, TranslationDict> = {
     close: "അടയ്ക്കുക",
     localStoreBadge: "ലോക്കൽ സ്റ്റോർ (Supabase തയ്യാർ)",
     supabaseBadge: "Supabase PostgreSQL",
-    allModules: "എല്ലാ മൊഡ്യൂളുകളും (16)",
+    allModules: "എല്ലാ മൊഡ്യൂളുകളും (20)",
     groups: {
       "Core Registry": "പ്രധാന രജിസ്ട്രി",
       "Lifecycle & Finance": "ലൈഫ്‌സൈക്കിളും ധനകാര്യവും",
@@ -828,9 +900,33 @@ const DICTIONARIES: Record<LanguageCode, TranslationDict> = {
     modules: {
       AssetMaster: {
         name: "അസറ്റ് മാസ്റ്റർ",
-        purpose: "പ്രധാന ആസ്തി വിവരങ്ങൾ",
-        subLabel: "സജീവ വ്യാവസായിക ആസ്തികൾ",
+        purpose: "പ്രധാന ആസ്തി & 18 വിഭാഗ വിവരങ്ങൾ",
+        subLabel: "18-വിഭാഗ എന്റർപ്രൈസ് മാസ്റ്റർ",
         metricLabel: "ബുക്ക് മൂല്യം",
+      },
+      AssetFinancial: {
+        name: "അസറ്റ് ഫിനാൻഷ്യൽ",
+        purpose: "സാമ്പത്തിക വിവരങ്ങൾ",
+        subLabel: "മൂലധനം, അവശിഷ്ട മൂല്യം & WDV",
+        metricLabel: "നെറ്റ് ബുക്ക് മൂല്യം",
+      },
+      AssetAccounting: {
+        name: "അസറ്റ് അക്കൗണ്ടിംഗ്",
+        purpose: "GL മാപ്പിംഗ്",
+        subLabel: "GL അക്കൗണ്ടുകൾ & കോസ്റ്റ് സെന്റർ",
+        metricLabel: "GL മാപ്പിംഗുകൾ",
+      },
+      AssetLocationHistory: {
+        name: "അസറ്റ് ലൊക്കേഷൻ ചരിത്രം",
+        purpose: "സ്ഥാന ചരിത്രം",
+        subLabel: "ബ്രാഞ്ച്, ഫ്ലോർ, ബിൻ & GPS ട്രെയിൽ",
+        metricLabel: "ലൊക്കേഷൻ ലോഗുകൾ",
+      },
+      AssetWarranty: {
+        name: "അസറ്റ് വാറന്റി",
+        purpose: "വാറന്റി രേഖകൾ",
+        subLabel: "OEM കവറേജും സർവീസ് കോൺടാക്റ്റും",
+        metricLabel: "വാറന്റികൾ",
       },
       AssetCategory: {
         name: "അസറ്റ് വിഭാഗം",

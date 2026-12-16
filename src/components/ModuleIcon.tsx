@@ -2,13 +2,17 @@ import React from "react";
 import {
   ArchiveX,
   ArrowLeftRight,
+  Award,
+  BookOpen,
   Boxes,
   CalendarClock,
   CheckCircle2,
   ClipboardList,
   FileText,
   History,
+  IndianRupee,
   MapPin,
+  Navigation,
   ScanLine,
   ShieldCheck,
   ShoppingBag,
@@ -59,5 +63,13 @@ export function ModuleIcon({
       return <CheckCircle2 className={className} />;
     case "History":
       return <History className={className} />;
+    case "IndianRupee":
+      return <IndianRupee className={className} />;
+    case "BookOpen":
+      return <BookOpen className={className} />;
+    case "Navigation":
+      return <Navigation className={className} />;
+    case "Award":
+      return <Award className={className} />;
   }
 }

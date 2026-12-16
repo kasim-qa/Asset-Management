@@ -1,11 +1,13 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { useParams } from "next/navigation";
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
   ArrowLeft,
   Download,
+  Eye,
+  Link2,
   Pencil,
   Plus,
   Search,
@@ -14,10 +16,12 @@ import {
 } from "lucide-react";
 import { ErpShell } from "@/components/ErpShell";
 import { ModuleIcon } from "@/components/ModuleIcon";
+import { AssetMasterEnterpriseModal } from "@/components/AssetMasterEnterpriseModal";
 import { useTheme } from "@/components/ThemeProvider";
 import { getTranslations } from "@/lib/i18n";
 import {
   ASSET_MODULES,
+  CONNECTED_ASSET_MASTER_MODULES,
   formatINR,
   getModuleById,
   getModuleDisplayName,
@@ -35,7 +39,9 @@ function getStatusBadgeClass(status: string): string {
     s.includes("posted") ||
     s.includes("capitalized") ||
     s.includes("operational") ||
-    s.includes("assigned")
+    s.includes("assigned") ||
+    s.includes("mapped") ||
+    s.includes("current")
   ) {
     return "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800";
   }
@@ -63,11 +69,15 @@ function getStatusBadgeClass(status: string): string {
   return "bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700";
 }
 
-export default function ModuleDocumentPage() {
+function ModuleDocumentContent() {
   const { settings, activeTheme } = useTheme();
   const t = getTranslations(settings.language);
   const params = useParams<{ table: string }>();
+  const searchParams = useSearchParams();
+  const router = useRouter();
+
   const mod = getModuleById(params.table ?? "");
+  const assetTagFilter = searchParams.get("asset_tag") ?? "";
 
   const [rows, setRows] = useState<RecordRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -76,6 +86,13 @@ export default function ModuleDocumentPage() {
   const [editingRow, setEditingRow] = useState<RecordRow | null>(null);
   const [formState, setFormState] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
+
+  // AssetMaster 18-Section Enterprise Modal state
+  const [enterpriseOpen, setEnterpriseOpen] = useState(false);
+  const [enterpriseMode, setEnterpriseMode] = useState<
+    "create" | "edit" | "view"
+  >("view");
+  const [enterpriseRow, setEnterpriseRow] = useState<RecordRow | null>(null);
 
   const loadRecords = useCallback(async () => {
     if (!mod) return;
@@ -99,16 +116,23 @@ export default function ModuleDocumentPage() {
   );
 
   const filteredRows = useMemo(() => {
+    let base = rows;
+    if (assetTagFilter) {
+      const tagLower = assetTagFilter.toLowerCase();
+      base = base.filter(
+        (r) => String(r.asset_tag ?? "").toLowerCase() === tagLower
+      );
+    }
     const q = search.trim().toLowerCase();
-    if (!q) return rows;
-    return rows.filter((row) =>
+    if (!q) return base;
+    return base.filter((row) =>
       Object.values(row).some((v) =>
         String(v ?? "")
           .toLowerCase()
           .includes(q)
       )
     );
-  }, [rows, search]);
+  }, [rows, search, assetTagFilter]);
 
   if (!mod) {
     return (
@@ -133,6 +157,11 @@ export default function ModuleDocumentPage() {
     );
   }
 
+  const isAssetMaster = mod.id === "AssetMaster";
+  const isConnectedModule = (
+    CONNECTED_ASSET_MASTER_MODULES as readonly string[]
+  ).includes(mod.id);
+
   const loc = t.modules[mod.id];
   const displayName = loc?.name ?? getModuleDisplayName(mod.id);
   const displayPurpose = loc?.purpose ?? mod.purpose;
@@ -141,10 +170,19 @@ export default function ModuleDocumentPage() {
 
   function openCreateModal() {
     if (!mod) return;
+    if (isAssetMaster) {
+      setEnterpriseMode("create");
+      setEnterpriseRow(null);
+      setEnterpriseOpen(true);
+      return;
+    }
+
     const initial: Record<string, string> = {};
     for (const f of mod.fields) {
       if (f.key === mod.codeField) {
         initial[f.key] = `${mod.codePrefix}-2026-${String(rows.length + 101)}`;
+      } else if (f.key === "asset_tag" && assetTagFilter) {
+        initial[f.key] = assetTagFilter;
       } else if (f.type === "select" && f.options?.length) {
         initial[f.key] = f.options[0];
       } else if (f.type === "date") {
@@ -160,6 +198,13 @@ export default function ModuleDocumentPage() {
 
   function openEditModal(row: RecordRow) {
     if (!mod) return;
+    if (isAssetMaster) {
+      setEnterpriseMode("edit");
+      setEnterpriseRow(row);
+      setEnterpriseOpen(true);
+      return;
+    }
+
     const initial: Record<string, string> = {};
     for (const f of mod.fields) {
       initial[f.key] = String(row[f.key] ?? "");
@@ -167,6 +212,12 @@ export default function ModuleDocumentPage() {
     setEditingRow(row);
     setFormState(initial);
     setModalOpen(true);
+  }
+
+  function openView360(row: RecordRow) {
+    setEnterpriseMode("view");
+    setEnterpriseRow(row);
+    setEnterpriseOpen(true);
   }
 
   async function handleSave(e: React.FormEvent) {
@@ -293,21 +344,68 @@ export default function ModuleDocumentPage() {
             )}
           </div>
         </div>
+
+        {/* Connected Asset Master 8-Module Navigation Strip */}
+        {isConnectedModule && (
+          <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-1.5">
+            <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 mr-1">
+              <Link2 className="h-3 w-3" />
+              Connected:
+            </span>
+            {CONNECTED_ASSET_MASTER_MODULES.map((mId) => {
+              const active = mId === mod.id;
+              const href =
+                mId === "AssetMaster" || !assetTagFilter
+                  ? `/modules/${mId}`
+                  : `/modules/${mId}?asset_tag=${encodeURIComponent(assetTagFilter)}`;
+              return (
+                <Link
+                  key={mId}
+                  href={href}
+                  style={
+                    active ? { background: activeTheme.background } : undefined
+                  }
+                  className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
+                    active
+                      ? "text-white font-semibold"
+                      : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+                  }`}
+                >
+                  {t.modules[mId]?.name ?? getModuleDisplayName(mId)}
+                </Link>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Filter & Data Table Card */}
       <div className="rounded-xl border border-slate-200/80 bg-white shadow-sm overflow-hidden dark:border-slate-800 dark:bg-slate-900">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-100 px-5 py-3.5 dark:border-slate-800">
-          <div className="relative w-full sm:w-80">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder={`${t.searchRecordsPrefix} ${displayName}...`}
-              className="w-full rounded-lg border border-slate-200 bg-slate-50/60 pl-8 pr-3 py-1.5 text-xs text-slate-800 outline-none focus:border-[#7a1818] focus:bg-white dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:focus:border-rose-400"
-            />
+          <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
+            <div className="relative w-full sm:w-80">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={`${t.searchRecordsPrefix} ${displayName}...`}
+                className="w-full rounded-lg border border-slate-200 bg-slate-50/60 pl-8 pr-3 py-1.5 text-xs text-slate-800 outline-none focus:border-[#7a1818] focus:bg-white dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:focus:border-rose-400"
+              />
+            </div>
+
+            {assetTagFilter && (
+              <button
+                type="button"
+                onClick={() => router.push(`/modules/${mod.id}`)}
+                className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-3 py-1 text-[11px] font-semibold text-[#7a1818] hover:bg-rose-100 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-300 cursor-pointer"
+              >
+                <span>Asset: {assetTagFilter}</span>
+                <X className="h-3 w-3" />
+              </button>
+            )}
           </div>
+
           <div className="text-xs text-slate-500 dark:text-slate-400">
             {t.showingLabel}{" "}
             <strong className="text-slate-800 dark:text-white">
@@ -383,9 +481,19 @@ export default function ModuleDocumentPage() {
                               {String(val ?? "-")}
                             </span>
                           ) : f.key === mod.codeField ? (
-                            <span className="font-mono font-semibold text-[#7a1818] dark:text-rose-400">
-                              {String(val ?? "-")}
-                            </span>
+                            isAssetMaster ? (
+                              <button
+                                type="button"
+                                onClick={() => openView360(row)}
+                                className="font-mono font-semibold text-[#7a1818] hover:underline dark:text-rose-400 cursor-pointer"
+                              >
+                                {String(val ?? "-")}
+                              </button>
+                            ) : (
+                              <span className="font-mono font-semibold text-[#7a1818] dark:text-rose-400">
+                                {String(val ?? "-")}
+                              </span>
+                            )
                           ) : (
                             String(val ?? "-")
                           )}
@@ -395,6 +503,16 @@ export default function ModuleDocumentPage() {
                     {!mod.readOnly && (
                       <td className="px-4 py-3 text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1.5">
+                          {isAssetMaster && (
+                            <button
+                              type="button"
+                              onClick={() => openView360(row)}
+                              className="rounded-md p-1.5 text-sky-600 hover:bg-sky-50 dark:text-sky-400 dark:hover:bg-sky-950/60 cursor-pointer"
+                              title="360° Asset Profile (18 Sections)"
+                            >
+                              <Eye className="h-3.5 w-3.5" />
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => openEditModal(row)}
@@ -422,7 +540,19 @@ export default function ModuleDocumentPage() {
         </div>
       </div>
 
-      {/* Create / Edit Modal */}
+      {/* AssetMaster 18-Section Enterprise Modal */}
+      {isAssetMaster && (
+        <AssetMasterEnterpriseModal
+          open={enterpriseOpen}
+          mode={enterpriseMode}
+          initialRow={enterpriseRow}
+          defaultAssetTag={`AST-2026-${String(rows.length + 101)}`}
+          onClose={() => setEnterpriseOpen(false)}
+          onSaved={loadRecords}
+        />
+      )}
+
+      {/* Standard Create / Edit Modal for Sub-Modules */}
       {modalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
           <div className="w-full max-w-2xl rounded-2xl bg-white shadow-2xl overflow-hidden dark:bg-slate-900 dark:border dark:border-slate-800">
@@ -533,5 +663,19 @@ export default function ModuleDocumentPage() {
         </div>
       )}
     </ErpShell>
+  );
+}
+
+export default function ModuleDocumentPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen flex items-center justify-center text-xs text-slate-500">
+          Loading module...
+        </div>
+      }
+    >
+      <ModuleDocumentContent />
+    </Suspense>
   );
 }
