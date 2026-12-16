@@ -24,8 +24,13 @@ function readLocalStore(): Record<string, RecordRow[]> {
         updated = true;
       }
     }
-    // Backfill newly added 18-section AssetMaster & Depreciation fields onto existing seeded IDs
-    for (const tbl of ["AssetMaster", "AssetDepreciation", "DepreciationSchedule"]) {
+    // Backfill newly added fields onto existing seeded IDs
+    for (const tbl of [
+      "AssetMaster",
+      "AssetDepreciation",
+      "DepreciationSchedule",
+      "AssetAcquisition",
+    ]) {
       if (Array.isArray(parsed[tbl]) && Array.isArray(INITIAL_SEED_DATA[tbl])) {
         parsed[tbl] = parsed[tbl].map((row) => {
           const seedMatch = INITIAL_SEED_DATA[tbl].find(

@@ -7,6 +7,7 @@
   --nx-maroon-dark: #631212;
   --nx-blue: #0088e8;
   --nx-bg: #f4f6f9;
+  --nx-scroll-glow: #7a1818;
 }
 
 body {
@@ -20,17 +21,17 @@ html.dark body {
   color: #f1f5f9;
 }
 
-/* Tactile 3D hover lift for sidebar navigation items */
+/* Pure 3D depth hover lift without sideways shift */
 .sidebar-3d-item {
-  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.16s cubic-bezier(0.22, 1, 0.36, 1),
     background-color 0.15s ease;
   transform-style: preserve-3d;
   will-change: transform;
 }
 
 .sidebar-3d-item:hover {
-  transform: perspective(600px) translateZ(6px) translateX(3px) scale(1.012);
+  transform: perspective(600px) translateZ(6px) scale(1.012);
   box-shadow: 0 8px 16px -4px rgba(15, 23, 42, 0.14),
     0 2px 6px -1px rgba(15, 23, 42, 0.08);
 }
@@ -40,7 +41,36 @@ html.dark .sidebar-3d-item:hover {
     0 2px 6px -1px rgba(255, 255, 255, 0.06);
 }
 
-/* Custom thin scrollbars for ERP sidebar and tables */
+/* Glowing sidebar scrollbar when scrolling */
+.sidebar-nav-scroll {
+  transition: box-shadow 0.25s ease;
+}
+
+.sidebar-nav-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.sidebar-nav-scroll::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+  transition: background-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+html.dark .sidebar-nav-scroll::-webkit-scrollbar-thumb {
+  background: #334155;
+}
+
+.sidebar-nav-scrolling {
+  box-shadow: inset -4px 0 14px -6px var(--nx-scroll-glow);
+}
+
+.sidebar-nav-scrolling::-webkit-scrollbar-thumb,
+.sidebar-nav-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--nx-scroll-glow);
+  box-shadow: 0 0 10px var(--nx-scroll-glow), 0 0 18px var(--nx-scroll-glow);
+}
+
+/* Custom thin scrollbars for tables and main area */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;

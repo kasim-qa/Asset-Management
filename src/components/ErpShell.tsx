@@ -62,7 +62,12 @@ export function ErpShell({
     useTheme();
   const t = getTranslations(settings.language);
 
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    if (typeof window === "undefined") return false;
+    return localStorage.getItem("nexora_sidebar_collapsed") === "true";
+  });
+  const [sidebarScrolling, setSidebarScrolling] = useState(false);
+  const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const navRef = useRef<HTMLElement>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchFocused, setSearchFocused] = useState(false);
@@ -78,13 +83,10 @@ export function ErpShell({
   useEffect(() => {
     setNow(new Date());
     const id = setInterval(() => setNow(new Date()), 1000);
-    return () => clearInterval(id);
-  }, []);
-
-  // Persist sidebar collapsed state
-  useEffect(() => {
-    const savedCollapsed = localStorage.getItem("nexora_sidebar_collapsed") === "true";
-    setSidebarCollapsed(savedCollapsed);
+    return () => {
+      clearInterval(id);
+      if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
+    };
   }, []);
 
   function setCollapsedPersisted(next: boolean) {
@@ -92,7 +94,7 @@ export function ErpShell({
     localStorage.setItem("nexora_sidebar_collapsed", String(next));
   }
 
-  // Restore exact sidebar scrollTop on navigation so lower modules never jump upward
+  // Restore exact sidebar scrollTop synchronously before paint (no scroll-smooth jump)
   useLayoutEffect(() => {
     const el = navRef.current;
     if (!el) return;
@@ -102,13 +104,22 @@ export function ErpShell({
     }
   }, [pathname]);
 
-  function handleSidebarScroll() {
+  function saveSidebarScroll() {
     if (navRef.current) {
       sessionStorage.setItem(
         "nexora_sidebar_scroll",
         String(navRef.current.scrollTop)
       );
     }
+  }
+
+  function handleSidebarScroll() {
+    saveSidebarScroll();
+    setSidebarScrolling(true);
+    if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
+    scrollTimerRef.current = setTimeout(() => {
+      setSidebarScrolling(false);
+    }, 700);
   }
 
   useEffect(() => {
@@ -235,10 +246,13 @@ export function ErpShell({
     >
       {/* Stationary Left Sidebar — separate collapse button when open; hidden logo button expands when closed */}
       <aside
-        style={sidebarFontStyleObj}
+        style={{
+          ...sidebarFontStyleObj,
+          ["--nx-scroll-glow" as string]: activeTheme.primary,
+        }}
         className={`${
           sidebarCollapsed ? "w-[74px]" : "w-[252px]"
-        } shrink-0 h-full flex flex-col border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 select-none transition-all duration-200`}
+        } shrink-0 h-full flex flex-col border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 select-none transition-[width] duration-200`}
       >
         {/* Header: separate Collapse button when open; touch Logo to open when closed */}
         <div className="h-14 shrink-0 px-3.5 flex items-center justify-between border-b border-slate-100 dark:border-slate-800">
@@ -273,10 +287,13 @@ export function ErpShell({
         <nav
           ref={navRef}
           onScroll={handleSidebarScroll}
-          className="flex-1 overflow-y-auto overflow-x-hidden px-3 py-3 space-y-1 scroll-smooth"
+          className={`flex-1 overflow-y-auto overflow-x-hidden px-3 py-3 space-y-1 sidebar-nav-scroll ${
+            sidebarScrolling ? "sidebar-nav-scrolling" : ""
+          }`}
         >
           <Link
             href="/dashboard"
+            onClick={saveSidebarScroll}
             title={t.dashboard}
             style={
               isDashboard
@@ -310,6 +327,7 @@ export function ErpShell({
               <Link
                 key={mod.id}
                 href={`/modules/${mod.id}`}
+                onClick={saveSidebarScroll}
                 title={`${displayLabel} — ${displayPurpose}`}
                 style={
                   active ? { background: activeTheme.background } : undefined

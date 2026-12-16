@@ -17,6 +17,7 @@ import {
 import { ErpShell } from "@/components/ErpShell";
 import { ModuleIcon } from "@/components/ModuleIcon";
 import { AssetMasterEnterpriseModal } from "@/components/AssetMasterEnterpriseModal";
+import { AcquisitionWorkspace } from "@/components/AcquisitionWorkspace";
 import { DepreciationWorkspace } from "@/components/DepreciationWorkspace";
 import { useTheme } from "@/components/ThemeProvider";
 import { getTranslations } from "@/lib/i18n";
@@ -70,15 +71,27 @@ function getStatusBadgeClass(status: string): string {
   return "bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700";
 }
 
-function ModuleDocumentContent() {
+function SearchAssetTagReader({
+  onTag,
+}: {
+  onTag: (tag: string) => void;
+}) {
+  const sp = useSearchParams();
+  const tag = sp.get("asset_tag") ?? "";
+  useEffect(() => {
+    onTag(tag);
+  }, [tag, onTag]);
+  return null;
+}
+
+export default function ModuleDocumentPage() {
   const { settings, activeTheme } = useTheme();
   const t = getTranslations(settings.language);
   const params = useParams<{ table: string }>();
-  const searchParams = useSearchParams();
   const router = useRouter();
 
   const mod = getModuleById(params.table ?? "");
-  const assetTagFilter = searchParams.get("asset_tag") ?? "";
+  const [assetTagFilter, setAssetTagFilter] = useState("");
 
   const [rows, setRows] = useState<RecordRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -135,15 +148,31 @@ function ModuleDocumentContent() {
     );
   }, [rows, search, assetTagFilter]);
 
+  if (mod && mod.id === "AssetAcquisition") {
+    return (
+      <>
+        <Suspense fallback={null}>
+          <SearchAssetTagReader onTag={setAssetTagFilter} />
+        </Suspense>
+        <AcquisitionWorkspace />
+      </>
+    );
+  }
+
   if (mod && (mod.id === "AssetDepreciation" || mod.id === "DepreciationSchedule")) {
     return (
-      <DepreciationWorkspace
-        initialTab={
-          mod.id === "DepreciationSchedule" ? "schedule" : "transactions"
-        }
-        activeModuleId={mod.id}
-        assetTagFilter={assetTagFilter}
-      />
+      <>
+        <Suspense fallback={null}>
+          <SearchAssetTagReader onTag={setAssetTagFilter} />
+        </Suspense>
+        <DepreciationWorkspace
+          initialTab={
+            mod.id === "DepreciationSchedule" ? "schedule" : "transactions"
+          }
+          activeModuleId={mod.id}
+          assetTagFilter={assetTagFilter}
+        />
+      </>
     );
   }
 
@@ -300,6 +329,9 @@ function ModuleDocumentContent() {
 
   return (
     <ErpShell activeModuleId={mod.id}>
+      <Suspense fallback={null}>
+        <SearchAssetTagReader onTag={setAssetTagFilter} />
+      </Suspense>
       {/* Document Header Card */}
       <div className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm mb-4 dark:border-slate-800 dark:bg-slate-900">
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
@@ -676,19 +708,5 @@ function ModuleDocumentContent() {
         </div>
       )}
     </ErpShell>
-  );
-}
-
-export default function ModuleDocumentPage() {
-  return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen flex items-center justify-center text-xs text-slate-500">
-          Loading module...
-        </div>
-      }
-    >
-      <ModuleDocumentContent />
-    </Suspense>
   );
 }
