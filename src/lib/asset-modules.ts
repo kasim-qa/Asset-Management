@@ -41,7 +41,8 @@ export interface AssetModuleConfig {
     | "IndianRupee"
     | "BookOpen"
     | "Navigation"
-    | "Award";
+    | "Award"
+    | "Users";
   tintBg: string;
   tintText: string;
   accentHex: string;
@@ -466,6 +467,35 @@ export const ASSET_MODULES: AssetModuleConfig[] = [
       { key: "department", label: "Department", type: "text", required: true, showInTable: true },
       { key: "assigned_date", label: "Assigned Date", type: "date", required: true },
       { key: "status", label: "Status", type: "select", options: ["Assigned", "Returned", "Overdue"], required: true, showInTable: true },
+    ],
+  },
+  {
+    id: "EmployeeMaster",
+    purpose: "Employees, custodians & interlinked assignments",
+    group: "Core Registry",
+    iconName: "Users",
+    tintBg: "bg-cyan-100",
+    tintText: "text-cyan-800",
+    accentHex: "#0e7490",
+    metricMode: "count",
+    metricLabel: "Employees",
+    subLabel: "Staff directory, assets & approvals",
+    codePrefix: "EMP",
+    codeField: "employee_id",
+    fields: [
+      { key: "employee_id", label: "Employee ID", type: "text", required: true, placeholder: "EMP-1042", showInTable: true },
+      { key: "employee_name", label: "Employee Name", type: "text", required: true, placeholder: "Vikram Deshmukh", showInTable: true },
+      { key: "designation", label: "Designation", type: "text", required: true, placeholder: "Senior CNC Operator", showInTable: true },
+      { key: "department", label: "Department", type: "text", required: true, placeholder: "Precision Machining", showInTable: true },
+      { key: "location_code", label: "Plant Location", type: "text", required: true, placeholder: "LOC-PUN-01", showInTable: true },
+      { key: "plant_branch", label: "Plant / Branch", type: "text", placeholder: "Chakan Manufacturing Unit I" },
+      { key: "cost_center", label: "Cost Center", type: "text", placeholder: "CC-PUN-CNC-01", showInTable: true },
+      { key: "reporting_manager", label: "Reporting Manager", type: "text", placeholder: "Arvind Mehta (Plant Head)" },
+      { key: "email", label: "Corporate Email", type: "text", placeholder: "vikram.deshmukh@nexora.com" },
+      { key: "phone", label: "Contact Phone", type: "text", placeholder: "+91 98220 44101", showInTable: true },
+      { key: "employment_type", label: "Type", type: "select", options: ["Permanent", "Contract", "Trainee"] },
+      { key: "joining_date", label: "Joining Date", type: "date" },
+      { key: "status", label: "Status", type: "select", options: ["Active", "On Leave", "Inactive"], required: true, showInTable: true },
     ],
   },
   {

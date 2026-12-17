@@ -21,6 +21,7 @@ import { AcquisitionWorkspace } from "@/components/AcquisitionWorkspace";
 import { CategoryWorkspace } from "@/components/CategoryWorkspace";
 import { DepreciationWorkspace } from "@/components/DepreciationWorkspace";
 import { DisposalWorkspace } from "@/components/DisposalWorkspace";
+import { EmployeeWorkspace } from "@/components/EmployeeWorkspace";
 import { buildAutoFillFromAsset360 } from "@/lib/asset-autofill";
 import { useTheme } from "@/components/ThemeProvider";
 import { getTranslations } from "@/lib/i18n";
@@ -98,6 +99,7 @@ export default function ModuleDocumentPage() {
 
   const [rows, setRows] = useState<RecordRow[]>([]);
   const [masterAssets, setMasterAssets] = useState<RecordRow[]>([]);
+  const [masterEmployees, setMasterEmployees] = useState<RecordRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
@@ -116,14 +118,17 @@ export default function ModuleDocumentPage() {
     if (!mod) return;
     setLoading(true);
     try {
-      const [res, astRes] = await Promise.all([
+      const [res, astRes, empRes] = await Promise.all([
         fetch(`/api/modules/${mod.id}`),
         fetch("/api/modules/AssetMaster"),
+        fetch("/api/modules/EmployeeMaster"),
       ]);
       const data = await res.json();
       const astData = await astRes.json();
+      const empData = await empRes.json();
       setRows(Array.isArray(data.rows) ? data.rows : []);
       setMasterAssets(Array.isArray(astData.rows) ? astData.rows : []);
+      setMasterEmployees(Array.isArray(empData.rows) ? empData.rows : []);
     } finally {
       setLoading(false);
     }
@@ -159,6 +164,10 @@ export default function ModuleDocumentPage() {
 
   if (mod && mod.id === "AssetCategory") {
     return <CategoryWorkspace />;
+  }
+
+  if (mod && mod.id === "EmployeeMaster") {
+    return <EmployeeWorkspace />;
   }
 
   if (mod && mod.id === "AssetDisposal") {
@@ -226,6 +235,24 @@ export default function ModuleDocumentPage() {
   const displayPurpose = loc?.purpose ?? mod.purpose;
   const displaySubLabel = loc?.subLabel ?? mod.subLabel;
   const displayGroup = t.groups[mod.group] ?? mod.group;
+
+  function applyRelatedEmployeeDetails(empId: string) {
+    if (!mod || !empId) return;
+    const emp = masterEmployees.find((e) => String(e.employee_id) === empId);
+    if (!emp) return;
+    const fieldKeys = new Set(mod.fields.map((f) => f.key));
+    const patch: Record<string, string> = {};
+    if (fieldKeys.has("employee_id")) patch.employee_id = String(emp.employee_id ?? "");
+    if (fieldKeys.has("employee_name")) patch.employee_name = String(emp.employee_name ?? "");
+    if (fieldKeys.has("department")) patch.department = String(emp.department ?? "");
+    if (fieldKeys.has("assigned_department")) patch.assigned_department = String(emp.department ?? "");
+    if (fieldKeys.has("custodian_name")) patch.custodian_name = String(emp.employee_name ?? "");
+    if (fieldKeys.has("assigned_to")) patch.assigned_to = String(emp.employee_name ?? "");
+    if (fieldKeys.has("verified_by")) patch.verified_by = String(emp.employee_name ?? "");
+    if (fieldKeys.has("requested_by")) patch.requested_by = String(emp.employee_name ?? "");
+    if (fieldKeys.has("location_code")) patch.location_code = String(emp.location_code ?? "");
+    setFormState((prev) => ({ ...prev, ...patch }));
+  }
 
   async function applyRelatedAssetDetails(tag: string) {
     if (!mod || !tag) return;
@@ -692,6 +719,70 @@ export default function ModuleDocumentPage() {
                           value={String(a.asset_tag)}
                         >
                           {String(a.asset_tag)} — {String(a.asset_name)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              {mod.fields.some((f) =>
+                [
+                  "employee_id",
+                  "employee_name",
+                  "custodian_name",
+                  "assigned_to",
+                  "verified_by",
+                  "requested_by",
+                ].includes(f.key)
+              ) &&
+                masterEmployees.length > 0 && (
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                      Select Employee from Employee Master
+                    </label>
+                    <select
+                      value={
+                        masterEmployees.some(
+                          (e) =>
+                            String(e.employee_id) === formState.employee_id ||
+                            String(e.employee_name) ===
+                              (formState.employee_name ||
+                                formState.custodian_name ||
+                                formState.assigned_to ||
+                                formState.verified_by ||
+                                formState.requested_by)
+                        )
+                          ? String(
+                              masterEmployees.find(
+                                (e) =>
+                                  String(e.employee_id) ===
+                                    formState.employee_id ||
+                                  String(e.employee_name) ===
+                                    (formState.employee_name ||
+                                      formState.custodian_name ||
+                                      formState.assigned_to ||
+                                      formState.verified_by ||
+                                      formState.requested_by)
+                              )?.employee_id ?? ""
+                            )
+                          : ""
+                      }
+                      onChange={(e) =>
+                        applyRelatedEmployeeDetails(e.target.value)
+                      }
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 outline-none focus:border-[#7a1818] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                    >
+                      <option value="">
+                        -- Pick Employee from Master (auto-fills ID, Name &amp;
+                        Dept) --
+                      </option>
+                      {masterEmployees.map((emp) => (
+                        <option
+                          key={String(emp.employee_id)}
+                          value={String(emp.employee_id)}
+                        >
+                          {String(emp.employee_id)} — {String(emp.employee_name)}{" "}
+                          ({String(emp.department)} •{" "}
+                          {String(emp.location_code)})
                         </option>
                       ))}
                     </select>

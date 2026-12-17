@@ -83,8 +83,76 @@ export function ErpShell({
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [tabMenuOpen, setTabMenuOpen] = useState(false);
   const [tabLimitWarning, setTabLimitWarning] = useState("");
+  const [dismissedAlerts, setDismissedAlerts] = useState<string[]>([]);
   const tabWarningTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [assistantOpen, setAssistantOpen] = useState(false);
+
+  const activeAlerts = useMemo(() => {
+    const notif = settings.notifications;
+    if (!notif?.enabled || !notif.channels?.inApp) return [];
+    const lead = notif.reminderLeadDays ?? 15;
+    const pool = [
+      {
+        id: "alt-ins",
+        categoryKey: "insuranceRenewal" as const,
+        priority: "High" as const,
+        title: t.modules.AssetInsurance?.name ?? "Asset Insurance",
+        message: `Policy POL-NIA-55190 expires in 14 days (within ${lead}-day alert window).`,
+        href: "/modules/AssetInsurance",
+        tone: "amber",
+      },
+      {
+        id: "alt-apr",
+        categoryKey: "approvalRequests" as const,
+        priority: "Critical" as const,
+        title: t.modules.AssetApproval?.name ?? "Asset Approval",
+        message: "Work Order MWO-2026-077 (₹46,000) pending Plant Head sign-off.",
+        href: "/modules/AssetApproval",
+        tone: "rose",
+      },
+      {
+        id: "alt-mnt",
+        categoryKey: "maintenanceDue" as const,
+        priority: "High" as const,
+        title: t.modules.AssetMaintenance?.name ?? "Asset Maintenance",
+        message: "AST-PUN-009 Overhead Crane preventive calibration scheduled.",
+        href: "/modules/AssetMaintenance",
+        tone: "sky",
+      },
+      {
+        id: "alt-wrn",
+        categoryKey: "warrantyExpiry" as const,
+        priority: "Medium" as const,
+        title: t.modules.AssetWarranty?.name ?? "Asset Warranty",
+        message: `WRN-2026-002 (Thermax Boiler) expiring soon (lead threshold: ${lead}d).`,
+        href: "/modules/AssetWarranty",
+        tone: "amber",
+      },
+      {
+        id: "alt-dep",
+        categoryKey: "depreciationPosted" as const,
+        priority: "Medium" as const,
+        title: t.modules.AssetDepreciation?.name ?? "Depreciation & Amortisation",
+        message: "Dec 2026 Depreciation & Amortisation batch ready for posting.",
+        href: "/modules/AssetDepreciation",
+        tone: "sky",
+      },
+    ];
+    return pool.filter((item) => {
+      if (dismissedAlerts.includes(item.id)) return false;
+      if (!notif.categories?.[item.categoryKey]) return false;
+      if (notif.minPriority === "Critical Only" && item.priority !== "Critical") {
+        return false;
+      }
+      if (
+        notif.minPriority === "High & Critical" &&
+        item.priority === "Medium"
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [settings.notifications, dismissedAlerts, t.modules]);
 
   useEffect(() => {
     setNow(new Date());
@@ -547,17 +615,21 @@ export function ErpShell({
           </div>
 
           <div className="flex items-center gap-2.5 sm:gap-3.5">
-            <div className="hidden md:flex items-center gap-2 border-r border-slate-200 dark:border-slate-700 pr-4">
+            <Link
+              href="/settings#company"
+              title="Edit Company Details in Settings"
+              className="hidden md:flex items-center gap-2 border-r border-slate-200 dark:border-slate-700 pr-4 hover:opacity-80 transition"
+            >
               <Building2 className="h-4 w-4 text-slate-500 dark:text-slate-400" />
               <div className="leading-tight">
                 <div className="text-[10px] text-slate-400">
-                  {t.currentCompany}
+                  {t.currentCompany} ({settings.company.companyCode})
                 </div>
                 <div className="text-xs font-bold tracking-wide text-slate-800 dark:text-slate-100">
-                  NEXORA ASSET ONE PVT LTD
+                  {settings.company.companyName || "NEXORA ASSET ONE PVT LTD"}
                 </div>
               </div>
-            </div>
+            </Link>
 
             {/* 1. Globe Language Switcher */}
             <div className="relative">
@@ -683,23 +755,94 @@ export function ErpShell({
                 className="relative flex h-8 w-8 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 cursor-pointer"
               >
                 <Bell className="h-4 w-4" />
-                <span
-                  style={{ background: activeTheme.primary }}
-                  className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full"
-                />
+                {activeAlerts.length > 0 && (
+                  <span
+                    style={{ background: activeTheme.primary }}
+                    className="absolute -top-0.5 -right-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[9px] font-bold text-white"
+                  >
+                    {activeAlerts.length}
+                  </span>
+                )}
               </button>
               {notifOpen && (
-                <div className="absolute right-0 mt-2 w-72 rounded-xl border border-slate-200 bg-white p-3 shadow-xl z-50 text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
-                  <div className="text-xs font-bold mb-2">{t.assetAlerts}</div>
-                  <div className="space-y-2 text-[11px]">
-                    <div className="rounded-lg bg-amber-50 p-2 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
-                      <strong>{t.modules.AssetInsurance?.name}:</strong> Policy
-                      POL-NIA-55190 due for renewal on 31 Dec 2026.
+                <div className="absolute right-0 mt-2 w-80 rounded-xl border border-slate-200 bg-white p-3.5 shadow-xl z-50 text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+                  <div className="flex items-center justify-between gap-2 mb-2.5">
+                    <div>
+                      <div className="text-xs font-bold">{t.assetAlerts}</div>
+                      <div className="text-[10px] text-slate-400">
+                        {settings.notifications.digestFrequency} •{" "}
+                        {settings.notifications.reminderLeadDays}d lead window
+                      </div>
                     </div>
-                    <div className="rounded-lg bg-rose-50 p-2 text-rose-900 dark:bg-rose-950/60 dark:text-rose-200">
-                      <strong>{t.modules.AssetApproval?.name}:</strong> Work
-                      Order MWO-2026-077 (₹46,000) pending Plant Head sign-off.
+                    {activeAlerts.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDismissedAlerts(activeAlerts.map((a) => a.id))
+                        }
+                        className="text-[10px] font-semibold text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                      >
+                        Mark all read
+                      </button>
+                    )}
+                  </div>
+
+                  {!settings.notifications.enabled ? (
+                    <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-[11px] text-slate-500 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-400">
+                      Notifications are paused in Settings.
                     </div>
+                  ) : activeAlerts.length === 0 ? (
+                    <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 p-3 text-[11px] text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300 flex items-center justify-between">
+                      <span>All caught up! No pending alerts.</span>
+                      {dismissedAlerts.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setDismissedAlerts([])}
+                          className="underline font-semibold cursor-pointer"
+                        >
+                          Restore
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="space-y-2 text-[11px] max-h-64 overflow-y-auto">
+                      {activeAlerts.map((a) => (
+                        <Link
+                          key={a.id}
+                          href={a.href}
+                          onClick={() => setNotifOpen(false)}
+                          className={`block rounded-lg p-2.5 transition hover:opacity-90 ${
+                            a.tone === "rose"
+                              ? "bg-rose-50 text-rose-900 dark:bg-rose-950/60 dark:text-rose-200"
+                              : a.tone === "sky"
+                              ? "bg-sky-50 text-sky-900 dark:bg-sky-950/60 dark:text-sky-200"
+                              : "bg-amber-50 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <strong>{a.title}</strong>
+                            <span className="rounded px-1.5 py-0.5 text-[9px] font-bold uppercase bg-white/70 dark:bg-black/30">
+                              {a.priority}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 opacity-90">{a.message}</p>
+                        </Link>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px]">
+                    <span className="text-slate-400 truncate max-w-[140px]">
+                      To: {settings.notifications.alertRecipientEmail}
+                    </span>
+                    <Link
+                      href="/settings#notifications"
+                      onClick={() => setNotifOpen(false)}
+                      style={{ color: activeTheme.primary }}
+                      className="font-semibold hover:underline"
+                    >
+                      Notification Settings →
+                    </Link>
                   </div>
                 </div>
               )}

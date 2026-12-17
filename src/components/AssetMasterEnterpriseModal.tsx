@@ -46,12 +46,19 @@ export function AssetMasterEnterpriseModal({
   const [connectedData, setConnectedData] = useState<
     Record<string, RecordRow[]>
   >({});
+  const [employees, setEmployees] = useState<RecordRow[]>([]);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!open) return;
     setActiveSectionCode("01");
     setShowAllSections(mode === "view");
+    fetch("/api/modules/EmployeeMaster")
+      .then((r) => r.json())
+      .then((d) => {
+        if (Array.isArray(d?.rows)) setEmployees(d.rows);
+      })
+      .catch(() => {});
 
     const init: Record<string, string> = {};
     for (const sec of ASSET_MASTER_SECTIONS) {
@@ -510,6 +517,47 @@ export function AssetMasterEnterpriseModal({
                     </Link>
                   )}
                 </div>
+
+                {sec.code === "08" && !isReadOnly && employees.length > 0 && (
+                  <div className="mb-4">
+                    <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                      Quick Auto-Fill from Employee Master
+                    </label>
+                    <select
+                      value={formState.employee_id ?? ""}
+                      onChange={(e) => {
+                        const emp = employees.find(
+                          (item) => String(item.employee_id) === e.target.value
+                        );
+                        if (!emp) return;
+                        setFormState((prev) => ({
+                          ...prev,
+                          employee_id: String(emp.employee_id ?? ""),
+                          employee_name: String(emp.employee_name ?? ""),
+                          assigned_department: String(emp.department ?? ""),
+                          custodian: String(emp.employee_name ?? ""),
+                          responsible_person: String(
+                            emp.reporting_manager ?? prev.responsible_person ?? ""
+                          ),
+                        }));
+                      }}
+                      className="w-full rounded-lg border border-slate-300 bg-slate-50/60 px-3 py-2 text-xs font-medium text-slate-800 outline-none focus:border-[#7a1818] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                    >
+                      <option value="">
+                        -- Select Employee from Employee Master --
+                      </option>
+                      {employees.map((emp) => (
+                        <option
+                          key={String(emp.employee_id)}
+                          value={String(emp.employee_id)}
+                        >
+                          {String(emp.employee_id)} — {String(emp.employee_name)}{" "}
+                          ({String(emp.department)} • {String(emp.location_code)})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                   {sec.fields.map((field) => (

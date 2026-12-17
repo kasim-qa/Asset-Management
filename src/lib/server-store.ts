@@ -43,8 +43,8 @@ function readLocalStore(): Record<string, RecordRow[]> {
         });
       }
     }
-    // Also append new seeded rows (like Intangible categories/assets) if missing by id
-    for (const tbl of ["AssetCategory", "AssetMaster", "AssetDepreciation", "DepreciationSchedule"]) {
+    // Also append new seeded rows (like Intangible categories/assets & EmployeeMaster) if missing by id
+    for (const tbl of ["AssetCategory", "AssetMaster", "AssetDepreciation", "DepreciationSchedule", "EmployeeMaster"]) {
       if (Array.isArray(parsed[tbl]) && Array.isArray(INITIAL_SEED_DATA[tbl])) {
         const existingIds = new Set(parsed[tbl].map((r) => String(r.id)));
         for (const seedRow of INITIAL_SEED_DATA[tbl]) {

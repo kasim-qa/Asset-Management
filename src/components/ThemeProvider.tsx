@@ -131,6 +131,54 @@ export interface UserProfile {
   avatarDataUrl: string;
 }
 
+export interface CompanyDetails {
+  companyName: string;
+  legalEntityName: string;
+  companyCode: string;
+  gstin: string;
+  pan: string;
+  cin: string;
+  tan: string;
+  fiscalYearStart: string;
+  baseCurrency: string;
+  phone: string;
+  supportEmail: string;
+  website: string;
+  registeredAddress: string;
+}
+
+export interface NotificationSettings {
+  enabled: boolean;
+  channels: {
+    inApp: boolean;
+    email: boolean;
+    sms: boolean;
+    desktopPush: boolean;
+  };
+  categories: {
+    warrantyExpiry: boolean;
+    insuranceRenewal: boolean;
+    maintenanceDue: boolean;
+    approvalRequests: boolean;
+    verificationAudit: boolean;
+    depreciationPosted: boolean;
+    disposalRequests: boolean;
+  };
+  reminderLeadDays: number;
+  digestFrequency:
+    | "Real-Time"
+    | "Hourly Digest"
+    | "Daily Summary (9:00 AM)"
+    | "Weekly Monday";
+  minPriority: "All" | "High & Critical" | "Critical Only";
+  soundEnabled: boolean;
+  quietHoursEnabled: boolean;
+  quietHoursStart: string;
+  quietHoursEnd: string;
+  alertRecipientEmail: string;
+  escalationEmail: string;
+}
+
 export interface AppSettingsState {
   darkMode: boolean;
   colorThemeId: string;
@@ -145,6 +193,8 @@ export interface AppSettingsState {
   smartAdd: boolean;
   masterQuickLink: boolean;
   profile: UserProfile;
+  company: CompanyDetails;
+  notifications: NotificationSettings;
 }
 
 const DEFAULT_SETTINGS: AppSettingsState = {
@@ -165,6 +215,49 @@ const DEFAULT_SETTINGS: AppSettingsState = {
     email: "admin@nexora.com",
     role: "admin",
     avatarDataUrl: "",
+  },
+  company: {
+    companyName: "NEXORA ASSET ONE PVT LTD",
+    legalEntityName: "Nexora Asset One Private Limited",
+    companyCode: "NX-IND-001",
+    gstin: "27AABCN7412D1Z5",
+    pan: "AABCN7412D",
+    cin: "U29100MH2021PTC354812",
+    tan: "MUMN08421B",
+    fiscalYearStart: "April (Apr – Mar)",
+    baseCurrency: "INR (₹)",
+    phone: "+91 20 6712 4800",
+    supportEmail: "finance@nexora.com",
+    website: "https://nexora-assetone.in",
+    registeredAddress:
+      "Plot B-42, MIDC Chakan Industrial Area, Phase II, Pune, Maharashtra 410501",
+  },
+  notifications: {
+    enabled: true,
+    channels: {
+      inApp: true,
+      email: true,
+      sms: false,
+      desktopPush: true,
+    },
+    categories: {
+      warrantyExpiry: true,
+      insuranceRenewal: true,
+      maintenanceDue: true,
+      approvalRequests: true,
+      verificationAudit: true,
+      depreciationPosted: false,
+      disposalRequests: true,
+    },
+    reminderLeadDays: 15,
+    digestFrequency: "Real-Time",
+    minPriority: "All",
+    soundEnabled: true,
+    quietHoursEnabled: false,
+    quietHoursStart: "21:00",
+    quietHoursEnd: "08:00",
+    alertRecipientEmail: "alerts@nexora.com",
+    escalationEmail: "cfo@nexora.com",
   },
 };
 
@@ -190,6 +283,8 @@ interface ThemeContextValue {
   settings: AppSettingsState;
   updateSettings: (patch: Partial<AppSettingsState>) => void;
   updateProfile: (patch: Partial<UserProfile>) => void;
+  updateCompany: (patch: Partial<CompanyDetails>) => void;
+  updateNotifications: (patch: Partial<NotificationSettings>) => void;
   activeTheme: ColorThemeOption;
 }
 
@@ -200,6 +295,8 @@ const ThemeContext = createContext<ThemeContextValue>({
   settings: DEFAULT_SETTINGS,
   updateSettings: () => {},
   updateProfile: () => {},
+  updateCompany: () => {},
+  updateNotifications: () => {},
   activeTheme: COLOR_THEMES[5],
 });
 
@@ -229,6 +326,22 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
           profile: {
             ...DEFAULT_SETTINGS.profile,
             ...(parsed.profile ?? {}),
+          },
+          company: {
+            ...DEFAULT_SETTINGS.company,
+            ...(parsed.company ?? {}),
+          },
+          notifications: {
+            ...DEFAULT_SETTINGS.notifications,
+            ...(parsed.notifications ?? {}),
+            channels: {
+              ...DEFAULT_SETTINGS.notifications.channels,
+              ...(parsed.notifications?.channels ?? {}),
+            },
+            categories: {
+              ...DEFAULT_SETTINGS.notifications.categories,
+              ...(parsed.notifications?.categories ?? {}),
+            },
           },
         };
         setSettings(merged);
@@ -262,6 +375,17 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     persist({ ...settings, profile: { ...settings.profile, ...patch } });
   }
 
+  function updateCompany(patch: Partial<CompanyDetails>) {
+    persist({ ...settings, company: { ...settings.company, ...patch } });
+  }
+
+  function updateNotifications(patch: Partial<NotificationSettings>) {
+    persist({
+      ...settings,
+      notifications: { ...settings.notifications, ...patch },
+    });
+  }
+
   function toggleDarkMode() {
     persist({ ...settings, darkMode: !settings.darkMode });
   }
@@ -282,6 +406,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         settings,
         updateSettings,
         updateProfile,
+        updateCompany,
+        updateNotifications,
         activeTheme,
       }}
     >

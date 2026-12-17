@@ -174,6 +174,12 @@ const EN_MODULES: Record<string, ModuleLocaleInfo> = {
     subLabel: "Custody by employee & dept",
     metricLabel: "Assignments",
   },
+  EmployeeMaster: {
+    name: "Employee Master",
+    purpose: "Employees, custodians & interlinked assignments",
+    subLabel: "Staff directory, assets & approvals",
+    metricLabel: "Employees",
+  },
   AssetTransfer: {
     name: "Asset Transfer",
     purpose: "Asset transfer history",
@@ -500,6 +506,12 @@ const DICTIONARIES: Record<LanguageCode, TranslationDict> = {
         subLabel: "ஊழியர் & துறை வாரியான பொறுப்பு",
         metricLabel: "ஒதுக்கீடுகள்",
       },
+      EmployeeMaster: {
+        name: "ஊழியர் முதன்மை",
+        purpose: "ஊழியர்கள், பொறுப்பாளர்கள் & சொத்து இணைப்புகள்",
+        subLabel: "பணியாளர் விவரம், சொத்துகள் & ஒப்புதல்கள்",
+        metricLabel: "ஊழியர்கள்",
+      },
       AssetTransfer: {
         name: "சொத்து மாற்றம்",
         purpose: "சொத்து மாற்ற வரலாறு",
@@ -723,6 +735,12 @@ const DICTIONARIES: Record<LanguageCode, TranslationDict> = {
         subLabel: "कर्मचारी व विभाग अनुसार अभिरक्षा",
         metricLabel: "आवंटन",
       },
+      EmployeeMaster: {
+        name: "कर्मचारी मास्टर",
+        purpose: "कर्मचारी, अभिरक्षक और इंटरलिंक्ड आवंटन",
+        subLabel: "स्टाफ डायरेक्टरी, एसेट और अनुमोदन",
+        metricLabel: "कर्मचारी",
+      },
       AssetTransfer: {
         name: "एसेट स्थानांतरण",
         purpose: "संपत्ति स्थानांतरण इतिहास",
@@ -945,6 +963,12 @@ const DICTIONARIES: Record<LanguageCode, TranslationDict> = {
         purpose: "ജീവനക്കാരുടെ ചുമതല",
         subLabel: "ജീവനക്കാരൻ & വകുപ്പ് പ്രകാരം",
         metricLabel: "അസൈൻമെന്റുകൾ",
+      },
+      EmployeeMaster: {
+        name: "ജീവനക്കാരുടെ മാസ്റ്റർ",
+        purpose: "ജീവനക്കാർ, കസ്റ്റോഡിയൻമാർ & അസറ്റ് ലിങ്കുകൾ",
+        subLabel: "സ്റ്റാഫ് ഡയറക്ടറി, അസറ്റുകൾ & അനുമതികൾ",
+        metricLabel: "ജീവനക്കാർ",
       },
       AssetTransfer: {
         name: "അസറ്റ് ട്രാൻസ്ഫർ",

@@ -19,6 +19,7 @@ import {
   Tags,
   TrendingDown,
   UserCheck,
+  Users,
   Wrench,
 } from "lucide-react";
 import type { AssetModuleConfig } from "@/lib/asset-modules";
@@ -71,5 +72,7 @@ export function ModuleIcon({
       return <Navigation className={className} />;
     case "Award":
       return <Award className={className} />;
+    case "Users":
+      return <Users className={className} />;
   }
 }

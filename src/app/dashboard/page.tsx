@@ -5,9 +5,15 @@ import Link from "next/link";
 import {
   ArrowUpRight,
   Building2,
+  Calculator,
+  CheckCircle2,
   Database,
   Layers,
+  Plus,
+  Search,
   ShieldCheck,
+  TrendingDown,
+  Users,
   Wrench,
 } from "lucide-react";
 import { ErpShell } from "@/components/ErpShell";
@@ -69,6 +75,8 @@ export default function DashboardPage() {
   const { settings, activeTheme } = useTheme();
   const t = getTranslations(settings.language);
   const [selectedGroup, setSelectedGroup] = useState<"All" | ModuleGroup>("All");
+  const [tileFilter, setTileFilter] = useState("");
+  const [compactTiles, setCompactTiles] = useState(false);
   const [metrics, setMetrics] = useState<Record<string, MetricEntry> | null>(null);
   const [dataSource, setDataSource] = useState<"supabase" | "local">("local");
   const [fyFilter, setFyFilter] = useState("FY 2026-27");
@@ -89,63 +97,211 @@ export default function DashboardPage() {
     return [selectedGroup];
   }, [selectedGroup]);
 
-  const totalBookValue = metrics?.AssetMaster?.totalAmount ?? 11177500;
-  const totalAssets = metrics?.AssetMaster?.count ?? 4;
+  const tileQuery = tileFilter.trim().toLowerCase();
+
+  const totalBookValue = metrics?.AssetMaster?.totalAmount ?? 12486500;
+  const totalAssets = metrics?.AssetMaster?.count ?? 5;
   const totalLocations = metrics?.AssetLocation?.count ?? 3;
   const totalWorkOrders = metrics?.MaintenanceWorkOrder?.count ?? 2;
   const totalApprovals = metrics?.AssetApproval?.count ?? 2;
   const totalInsured = metrics?.AssetInsurance?.totalAmount ?? 8000000;
+  const totalDepAmort = metrics?.AssetDepreciation?.totalAmount ?? 131300;
+  const totalEmployees = metrics?.EmployeeMaster?.count ?? 6;
 
   return (
     <ErpShell>
-      {/* Top Heading + Group Filter Pills */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 mb-5">
-        <div className="flex items-center gap-3">
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-            {t.dashboard}
-          </h1>
-          <span
-            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium border ${
-              dataSource === "supabase"
-                ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800"
-                : "bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700"
-            }`}
-          >
-            <Database className="h-3 w-3" />
-            {dataSource === "supabase" ? t.supabaseBadge : t.localStoreBadge}
-          </span>
+      {/* SAP Fiori Launchpad Hero Header */}
+      <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_2px_12px_rgba(15,23,42,0.04)] mb-5 dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                style={{ backgroundColor: activeTheme.softBg, color: activeTheme.primary }}
+                className="inline-flex items-center rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider"
+              >
+                SAP Fiori Launchpad • {settings.company.companyCode}
+              </span>
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium border ${
+                  dataSource === "supabase"
+                    ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800"
+                    : "bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700"
+                }`}
+              >
+                <Database className="h-3 w-3" />
+                {dataSource === "supabase" ? t.supabaseBadge : t.localStoreBadge}
+              </span>
+            </div>
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+              {t.dashboard} — {settings.company.companyName}
+            </h1>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Welcome back, <strong>{settings.profile.name}</strong> • FY{" "}
+              {settings.company.fiscalYearStart} • GSTIN{" "}
+              <span className="font-mono">{settings.company.gstin}</span>
+            </p>
+          </div>
+
+          {/* Fiori Quick Action Pills */}
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/modules/AssetMaster"
+              style={{ background: activeTheme.background }}
+              className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:opacity-90 transition"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>{t.modules.AssetMaster?.name ?? "Asset Master"}</span>
+            </Link>
+            <Link
+              href="/modules/EmployeeMaster"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 transition"
+            >
+              <Users className="h-3.5 w-3.5" />
+              <span>
+                {t.modules.EmployeeMaster?.name ?? "Employee Master"}
+              </span>
+            </Link>
+            <Link
+              href="/modules/AssetDepreciation"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 transition"
+            >
+              <Calculator className="h-3.5 w-3.5" />
+              <span>Dep. &amp; Amortisation</span>
+            </Link>
+            <Link
+              href="/modules/AssetApproval"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 transition"
+            >
+              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+              <span>Inbox ({totalApprovals})</span>
+            </Link>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        {/* SAP Fiori Executive KPI Strip */}
+        <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+          <div className="rounded-xl border border-slate-200/70 bg-slate-50/70 px-3.5 py-2.5 dark:border-slate-800 dark:bg-slate-950/50">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              {t.netBookValue}
+            </div>
+            <div
+              style={{ color: activeTheme.primary }}
+              className="mt-1 text-base font-extrabold dark:text-rose-400"
+            >
+              {formatINR(totalBookValue)}
+            </div>
+          </div>
+          <div className="rounded-xl border border-slate-200/70 bg-slate-50/70 px-3.5 py-2.5 dark:border-slate-800 dark:bg-slate-950/50">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              {t.registeredAssets}
+            </div>
+            <div className="mt-1 text-base font-extrabold text-slate-900 dark:text-white">
+              {totalAssets} Assets • {totalLocations} Plants
+            </div>
+          </div>
+          <div className="rounded-xl border border-slate-200/70 bg-slate-50/70 px-3.5 py-2.5 dark:border-slate-800 dark:bg-slate-950/50">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              {t.insuredCoverage}
+            </div>
+            <div className="mt-1 text-base font-extrabold text-emerald-700 dark:text-emerald-400">
+              {formatINR(totalInsured)}
+            </div>
+          </div>
+          <div className="rounded-xl border border-slate-200/70 bg-slate-50/70 px-3.5 py-2.5 dark:border-slate-800 dark:bg-slate-950/50">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Dep. &amp; Amort. Posted
+            </div>
+            <div className="mt-1 text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
+              <TrendingDown className="h-4 w-4 text-orange-500" />
+              <span>{formatINR(totalDepAmort)}</span>
+            </div>
+          </div>
+          <div className="rounded-xl border border-slate-200/70 bg-slate-50/70 px-3.5 py-2.5 dark:border-slate-800 dark:bg-slate-950/50 col-span-2 sm:col-span-1">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Custodians &amp; Work Orders
+            </div>
+            <div className="mt-1 text-base font-extrabold text-slate-900 dark:text-white">
+              {totalEmployees} Staff • {totalWorkOrders} WO
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* SAP Fiori Spaces Navigation Bar + Instant Tile Filter */}
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 mb-5 rounded-xl border border-slate-200/80 bg-white px-4 py-2.5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex items-center gap-1 overflow-x-auto">
           {GROUPS.map((grp) => {
             const active = selectedGroup === grp;
+            const grpCount =
+              grp === "All"
+                ? ASSET_MODULES.length
+                : ASSET_MODULES.filter((m) => m.group === grp).length;
             return (
               <button
                 key={grp}
                 type="button"
                 onClick={() => setSelectedGroup(grp)}
                 style={
-                  active ? { background: activeTheme.background } : undefined
-                }
-                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
                   active
-                    ? "text-white shadow-sm"
-                    : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-300 dark:border-slate-700 dark:hover:bg-slate-800"
+                    ? {
+                        borderBottomColor: activeTheme.primary,
+                        color: activeTheme.primary,
+                      }
+                    : undefined
+                }
+                className={`whitespace-nowrap px-3 py-2 text-xs font-semibold border-b-2 transition cursor-pointer ${
+                  active
+                    ? "dark:text-rose-400"
+                    : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
                 }`}
               >
-                {grp === "All" ? t.allModules : t.groups[grp] ?? grp}
+                {grp === "All" ? t.allModules : t.groups[grp] ?? grp}{" "}
+                <span className="ml-1 rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                  {grpCount}
+                </span>
               </button>
             );
           })}
         </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <div className="relative w-52">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+            <input
+              type="text"
+              value={tileFilter}
+              onChange={(e) => setTileFilter(e.target.value)}
+              placeholder="Filter launchpad tiles..."
+              className="w-full rounded-lg border border-slate-200 bg-slate-50 pl-8 pr-3 py-1.5 text-xs outline-none focus:border-[#7a1818] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => setCompactTiles((v) => !v)}
+            className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 cursor-pointer"
+          >
+            {compactTiles ? "Comfort" : "Compact"}
+          </button>
+        </div>
       </div>
 
-      {/* Separated Display Tiles for all 16 Asset Management Tables */}
+      {/* Separated SAP Fiori Launchpad Spaces & App Tiles */}
       <div className="space-y-6">
         {visibleGroups.map((groupName) => {
-          const groupModules = ASSET_MODULES.filter(
-            (m) => m.group === groupName
-          );
+          const groupModules = ASSET_MODULES.filter((m) => {
+            if (m.group !== groupName) return false;
+            if (!tileQuery) return true;
+            const loc = t.modules[m.id];
+            const dName = (loc?.name ?? getModuleDisplayName(m.id)).toLowerCase();
+            const dPurp = (loc?.purpose ?? m.purpose).toLowerCase();
+            return (
+              dName.includes(tileQuery) ||
+              dPurp.includes(tileQuery) ||
+              m.id.toLowerCase().includes(tileQuery)
+            );
+          });
+          if (groupModules.length === 0) return null;
+
           return (
             <section key={groupName} className="space-y-3">
               <div className="flex items-center justify-between">
@@ -154,7 +310,13 @@ export default function DashboardPage() {
                 </h2>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+              <div
+                className={`grid gap-4 ${
+                  compactTiles
+                    ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5"
+                    : "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+                }`}
+              >
                 {groupModules.map((mod) => {
                   const stat = metrics ? metrics[mod.id] : undefined;
                   const loc = t.modules[mod.id];
@@ -175,29 +337,43 @@ export default function DashboardPage() {
                     <Link
                       key={mod.id}
                       href={`/modules/${mod.id}`}
-                      className="group relative flex flex-col justify-between rounded-xl border border-slate-200/80 bg-white p-4 shadow-[0_2px_10px_rgba(15,23,42,0.03)] hover:shadow-md hover:border-slate-300 transition dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-700"
+                      className={`group relative flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white ${
+                        compactTiles ? "p-3.5" : "p-4"
+                      } shadow-[0_2px_10px_rgba(15,23,42,0.03)] hover:-translate-y-0.5 hover:shadow-md hover:border-slate-300 transition overflow-hidden dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-700`}
                     >
-                      <div className="flex items-start gap-3.5">
-                        <div
-                          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${mod.tintBg} ${mod.tintText}`}
-                        >
-                          <ModuleIcon name={mod.iconName} className="h-5 w-5" />
-                        </div>
+                      {/* Subtle SAP Fiori Top Accent Bar on Hover */}
+                      <span
+                        style={{ background: activeTheme.background }}
+                        className="absolute inset-x-0 top-0 h-1 opacity-0 group-hover:opacity-100 transition"
+                      />
 
+                      <div className="flex items-start justify-between gap-2.5">
                         <div className="min-w-0 flex-1">
-                          <div className="flex items-center justify-between gap-1">
+                          <div className="flex items-center gap-1.5">
                             <span className="truncate text-sm font-bold text-slate-900 group-hover:text-[#7a1818] dark:text-white dark:group-hover:text-rose-400 transition">
                               {displayName}
                             </span>
-                            <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-slate-300 group-hover:text-[#7a1818] dark:text-slate-600 dark:group-hover:text-rose-400 transition" />
                           </div>
-                          <p className="mt-0.5 text-xs font-medium text-slate-500 dark:text-slate-400 truncate">
+                          <p className="mt-0.5 text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
                             {displayPurpose}
                           </p>
-                          <div className="mt-2 text-lg font-extrabold tracking-tight text-slate-900 dark:text-white">
-                            {displayValue}
-                          </div>
                         </div>
+                        <div
+                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${mod.tintBg} ${mod.tintText}`}
+                        >
+                          <ModuleIcon name={mod.iconName} className="h-4.5 w-4.5" />
+                        </div>
+                      </div>
+
+                      <div className="mt-3 flex items-baseline justify-between gap-2">
+                        <div
+                          className={`${
+                            compactTiles ? "text-base" : "text-lg"
+                          } font-extrabold tracking-tight text-slate-900 dark:text-white`}
+                        >
+                          {displayValue}
+                        </div>
+                        <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-slate-300 group-hover:text-[#7a1818] dark:text-slate-600 dark:group-hover:text-rose-400 transition" />
                       </div>
 
                       <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
