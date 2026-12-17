@@ -15,7 +15,6 @@ import {
   LayoutGrid,
   LogOut,
   Maximize2,
-  MessageSquare,
   Minimize2,
   Moon,
   MoreVertical,
@@ -30,6 +29,7 @@ import { ASSET_MODULES, getModuleDisplayName } from "@/lib/asset-modules";
 import { getTranslations, LANGUAGE_OPTIONS } from "@/lib/i18n";
 import { ModuleIcon } from "@/components/ModuleIcon";
 import { NexoraLogo } from "@/components/NexoraLogo";
+import { AgenticAiAssistant } from "@/components/AgenticAiAssistant";
 import {
   COLOR_THEMES,
   fontKeyToCss,
@@ -85,7 +85,6 @@ export function ErpShell({
   const [tabLimitWarning, setTabLimitWarning] = useState("");
   const [dismissedAlerts, setDismissedAlerts] = useState<string[]>([]);
   const tabWarningTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [assistantOpen, setAssistantOpen] = useState(false);
 
   const activeAlerts = useMemo(() => {
     const notif = settings.notifications;
@@ -448,16 +447,13 @@ export function ErpShell({
           >
             <LayoutGrid className="h-4 w-4 shrink-0 group-hover:scale-110 transition-transform" />
             {!sidebarCollapsed && (
-              <>
-                <span className="flex-1">{t.dashboard}</span>
-                <ChevronRight className="h-3.5 w-3.5 opacity-60 shrink-0" />
-              </>
+              <span className="flex-1">{t.dashboard}</span>
             )}
           </Link>
 
           {!sidebarCollapsed && (
             <div className="px-3 pt-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-              {t.assetModules}
+              {t.assetModules.replace(/\(\d+\)/, `(${ASSET_MODULES.length})`)}
             </div>
           )}
 
@@ -495,10 +491,7 @@ export function ErpShell({
                   <ModuleIcon name={mod.iconName} className="h-4 w-4" />
                 </span>
                 {!sidebarCollapsed && (
-                  <>
-                    <span className="truncate flex-1">{displayLabel}</span>
-                    <ChevronRight className="h-3.5 w-3.5 opacity-45 shrink-0" />
-                  </>
+                  <span className="truncate flex-1">{displayLabel}</span>
                 )}
               </Link>
             );
@@ -1134,51 +1127,8 @@ export function ErpShell({
         </div>
       </div>
 
-      {/* Floating Assistant Button */}
-      <button
-        type="button"
-        onClick={() => setAssistantOpen((v) => !v)}
-        aria-label="Asset Assistant"
-        style={{ background: activeTheme.background }}
-        className="fixed bottom-5 right-5 z-40 flex h-12 w-12 items-center justify-center rounded-full text-white shadow-xl hover:opacity-90 transition cursor-pointer"
-      >
-        <MessageSquare className="h-5 w-5" />
-      </button>
-
-      {assistantOpen && (
-        <div className="fixed bottom-20 right-5 z-40 w-80 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
-          <div className="flex items-center justify-between mb-2">
-            <span
-              style={{ color: darkMode ? undefined : activeTheme.primary }}
-              className="text-xs font-bold dark:text-rose-400"
-            >
-              {t.assistantTitle}
-            </span>
-            <button
-              type="button"
-              onClick={() => setAssistantOpen(false)}
-              className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-          <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-            {t.assistantBody}
-          </p>
-          <div className="mt-3 flex flex-wrap gap-1.5">
-            {["AssetMaster", "AssetDepreciation", "AssetApproval"].map((id) => (
-              <Link
-                key={id}
-                href={`/modules/${id}`}
-                onClick={() => setAssistantOpen(false)}
-                className="rounded-md bg-rose-50 px-2 py-1 text-[11px] font-medium text-[#7a1818] hover:bg-rose-100 dark:bg-rose-950/60 dark:text-rose-300"
-              >
-                {t.modules[id]?.name ?? getModuleDisplayName(id)}
-              </Link>
-            ))}
-          </div>
-        </div>
-      )}
+      {/* Open-Source Agentic AI Assistant */}
+      <AgenticAiAssistant />
     </div>
   );
 }
