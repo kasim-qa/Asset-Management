@@ -5,6 +5,18 @@ import {
   getModuleDisplayName,
 } from "@/lib/asset-modules";
 import {
+  extractEntityReferences,
+  generateErpDraft,
+  loadFullErpDataset,
+  searchAcrossAllErpTables,
+  type GeneratedDraft,
+  type HistoryItem,
+} from "@/lib/agent-erp-tools";
+import {
+  searchRealWorldWeb,
+  type WebKnowledgeSource,
+} from "@/lib/agent-web-search";
+import {
   calculatePeriodDepreciation,
   computeSuggestedRate,
   type DepreciationMethod,
@@ -12,9 +24,7 @@ import {
 import {
   createTableRecord,
   getDashboardSummary,
-  listTableRecords,
 } from "@/lib/server-store";
-import type { RecordRow } from "@/lib/seed-data";
 
 export interface AgentToolStep {
   step: number;
@@ -36,9 +46,14 @@ export interface AgentStructuredCard {
 
 interface AgentRequestBody {
   message: string;
-  useOllama?: boolean;
+  currentPath?: string;
+  history?: HistoryItem[];
+  llmMode?: "builtin" | "ollama" | "openai_compatible";
   ollamaUrl?: string;
   ollamaModel?: string;
+  openAiBaseUrl?: string;
+  openAiModel?: string;
+  openAiApiKey?: string;
   confirmAction?: {
     type: "create_work_order" | "assign_asset" | "create_approval";
     payload: Record<string, string | number>;
@@ -46,76 +61,85 @@ interface AgentRequestBody {
   };
 }
 
-function findMatchingAsset(assets: RecordRow[], query: string): RecordRow | undefined {
-  const q = query.toLowerCase();
-  const tagMatch = query.match(/AST-[A-Z]+-\d+/i);
-  if (tagMatch) {
-    const exact = assets.find(
-      (a) => String(a.asset_tag ?? "").toLowerCase() === tagMatch[0].toLowerCase()
-    );
-    if (exact) return exact;
-  }
-  return assets.find((a) => {
-    const name = String(a.asset_name ?? "").toLowerCase();
-    const tag = String(a.asset_tag ?? "").toLowerCase();
-    const words = q.split(/\s+/).filter((w) => w.length >= 3);
-    return (
-      (tag && q.includes(tag)) ||
-      words.some((w) => name.includes(w) && !["asset", "show", "check", "calculate", "create", "about"].includes(w))
-    );
-  });
+function buildSystemPrompt(groundedJson: string): string {
+  return `You are NEXORA Meta-Style Agentic & Generative AI for Asset Management (India).
+Capabilities:
+- You have LIVE grounded data from all 21 internal ERP Asset Management modules AND live real-world web sources (Wikipedia, DuckDuckGo, Indian Companies Act Schedule II, Income Tax Act Sec. 32, Ind AS 16 / Ind AS 38, GST/HSN/SAC).
+- Answer conversationally like Meta AI: clear, concise, helpful, combining internal numbers with real-world context.
+- Never invent internal IDs, amounts, or policy numbers—cite only facts from the Grounded Context JSON below.
+
+Grounded Context:
+${groundedJson}`;
 }
 
-function findMatchingEmployee(employees: RecordRow[], query: string): RecordRow | undefined {
-  const q = query.toLowerCase();
-  const empMatch = query.match(/EMP-\d+/i);
-  if (empMatch) {
-    const exact = employees.find(
-      (e) => String(e.employee_id ?? "").toLowerCase() === empMatch[0].toLowerCase()
-    );
-    if (exact) return exact;
-  }
-  return employees.find((e) => {
-    const name = String(e.employee_name ?? "").toLowerCase();
-    return name && (q.includes(name) || name.split(" ").some((part) => part.length >= 4 && q.includes(part)));
-  });
-}
+async function tryExternalOpenSourceLlm(
+  body: AgentRequestBody,
+  groundedContext: string,
+  userMessage: string
+): Promise<{ text: string; label: string } | null> {
+  const mode = body.llmMode ?? "builtin";
+  if (mode === "builtin") return null;
 
-async function tryOllamaSynthesis(
-  ollamaUrl: string,
-  ollamaModel: string,
-  userMessage: string,
-  groundedContext: string
-): Promise<string | null> {
+  const historyMessages = (body.history ?? []).slice(-6).map((h) => ({
+    role: h.role,
+    content: h.text,
+  }));
+
+  const messages = [
+    { role: "system", content: buildSystemPrompt(groundedContext) },
+    ...historyMessages,
+    { role: "user", content: userMessage },
+  ];
+
   try {
-    const cleanUrl = ollamaUrl.replace(/\/+$/, "");
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 8000);
-    const res = await fetch(`${cleanUrl}/api/chat`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      signal: controller.signal,
-      body: JSON.stringify({
-        model: ollamaModel || "llama3.2",
-        stream: false,
-        messages: [
-          {
-            role: "system",
-            content:
-              "You are NEXORA Agentic AI, an open-source enterprise Asset Management agent for Indian manufacturing industries (Ind AS 16 / Ind AS 38 / Companies Act 2013 / GST / INR). Use ONLY the grounded tool outputs below to give a crisp, accurate, actionable response. Do not invent numbers.",
-          },
-          {
-            role: "user",
-            content: `User Query: ${userMessage}\n\nGrounded ERP Tool Outputs:\n${groundedContext}`,
-          },
-        ],
-      }),
-    });
+    const timer = setTimeout(() => controller.abort(), 9000);
+
+    if (mode === "ollama") {
+      const base = (body.ollamaUrl || "http://127.0.0.1:11434").replace(/\/+$/, "");
+      const model = body.ollamaModel || "llama3.2";
+      const res = await fetch(`${base}/api/chat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
+        body: JSON.stringify({ model, stream: false, messages }),
+      });
+      clearTimeout(timer);
+      if (!res.ok) return null;
+      const data = await res.json();
+      const content = data?.message?.content;
+      if (typeof content === "string" && content.trim()) {
+        return { text: content.trim(), label: `Ollama OSS (${model}) + Live ERP & Web` };
+      }
+      return null;
+    }
+
+    if (mode === "openai_compatible" && body.openAiBaseUrl) {
+      const base = body.openAiBaseUrl.replace(/\/+$/, "");
+      const model = body.openAiModel || "meta-llama/llama-3.3-70b-instruct:free";
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      if (body.openAiApiKey?.trim()) {
+        headers.Authorization = `Bearer ${body.openAiApiKey.trim()}`;
+      }
+      const res = await fetch(`${base}/chat/completions`, {
+        method: "POST",
+        headers,
+        signal: controller.signal,
+        body: JSON.stringify({ model, messages, temperature: 0.4 }),
+      });
+      clearTimeout(timer);
+      if (!res.ok) return null;
+      const data = await res.json();
+      const content = data?.choices?.[0]?.message?.content;
+      if (typeof content === "string" && content.trim()) {
+        return { text: content.trim(), label: `Open-Source LLM (${model}) + Live ERP & Web` };
+      }
+      return null;
+    }
     clearTimeout(timer);
-    if (!res.ok) return null;
-    const data = await res.json();
-    const content = data?.message?.content;
-    return typeof content === "string" && content.trim() ? content.trim() : null;
+    return null;
   } catch {
     return null;
   }
@@ -125,44 +149,42 @@ export async function POST(req: NextRequest) {
   try {
     const body = (await req.json()) as AgentRequestBody;
     const message = String(body.message ?? "").trim();
+    const currentPath = String(body.currentPath ?? "");
+    const history = Array.isArray(body.history) ? body.history : [];
 
-    // Handle direct confirmed agent write execution
+    // Autonomous Confirmed Write Execution
     if (body.confirmAction) {
       const { targetTable, payload, type } = body.confirmAction;
       const created = await createTableRecord(targetTable, payload);
       return NextResponse.json({
-        engine: "Open-Source Tool Agent (Autonomous Write)",
+        engine: "NEXORA Agentic AI (Autonomous Write + Audit)",
         reply:
           type === "create_work_order"
             ? `Created Maintenance Work Order **${String(created.row.work_order_no ?? "")}** for **${String(created.row.asset_tag ?? "")}** assigned to **${String(created.row.assigned_to ?? "")}** and logged it to Asset Audit Log.`
             : type === "assign_asset"
-            ? `Assigned **${String(created.row.asset_tag ?? "")}** to **${String(created.row.employee_id ?? "")} — ${String(created.row.employee_name ?? "")}** in Asset Assignment (${String(created.row.assignment_no ?? "")}).`
-            : `Created record in **${getModuleDisplayName(targetTable)}** and recorded audit log.`,
+            ? `Assigned **${String(created.row.asset_tag ?? "")}** to **${String(created.row.employee_id ?? "")} — ${String(created.row.employee_name ?? "")}** (${String(created.row.assignment_no ?? "")}).`
+            : `Saved record in **${getModuleDisplayName(targetTable)}** and updated audit history.`,
         steps: [
           {
             step: 1,
             tool: `write_module_record(${targetTable})`,
             input: JSON.stringify(payload),
             status: "action_created" as const,
-            summary: `Persisted record via ${created.source} store and appended AssetAuditLog.`,
+            summary: `Committed via ${created.source} store and appended AssetAuditLog.`,
           },
         ],
         links: [
-          {
-            label: `Open ${getModuleDisplayName(targetTable)}`,
-            href: `/modules/${targetTable}`,
-          },
+          { label: `Open ${getModuleDisplayName(targetTable)}`, href: `/modules/${targetTable}` },
           { label: "View Audit Log", href: "/modules/AssetAuditLog" },
         ],
         cards: [],
+        webSources: [],
+        suggestions: ["Show updated portfolio summary", "Audit pending compliance alerts"],
       });
     }
 
     if (!message) {
-      return NextResponse.json(
-        { error: "Message is required" },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "Message is required" }, { status: 400 });
     }
 
     const q = message.toLowerCase();
@@ -170,33 +192,88 @@ export async function POST(req: NextRequest) {
     const links: AgentActionLink[] = [];
     const cards: AgentStructuredCard[] = [];
     const replyParts: string[] = [];
+    const suggestions: string[] = [];
+    let webSources: WebKnowledgeSource[] = [];
+    let draft: GeneratedDraft | undefined;
     let pendingAction: AgentRequestBody["confirmAction"] | undefined;
     let pendingActionLabel = "";
 
-    // Always gather base directory records quickly for autonomous reasoning
-    const [summary, astRes, empRes, catRes] = await Promise.all([
+    // Step 1: Load ALL 21+ ERP Tables & Dashboard Metrics in parallel
+    const [dataset, summary] = await Promise.all([
+      loadFullErpDataset(),
       getDashboardSummary(),
-      listTableRecords("AssetMaster"),
-      listTableRecords("EmployeeMaster"),
-      listTableRecords("AssetCategory"),
     ]);
 
-    const assets = astRes.rows;
-    const employees = empRes.rows;
-    const categories = catRes.rows;
+    const assets = dataset.AssetMaster ?? [];
+    const employees = dataset.EmployeeMaster ?? [];
+    const categories = dataset.AssetCategory ?? [];
 
-    const matchedAsset = findMatchingAsset(assets, message);
-    const matchedEmployee = findMatchingEmployee(employees, message);
+    const { matchedAsset, matchedEmployee, matchedCategory, currentModuleId } =
+      extractEntityReferences(message, history, currentPath, dataset);
 
-    // INTENT 1: Create Work Order or Assign Asset (Agentic Write Proposals)
+    // Step 2: Determine whether to combine Real-World Web Info
+    const isRealWorldQuery =
+      q.includes("real world") ||
+      q.includes("real-world") ||
+      q.includes("internet") ||
+      q.includes("web") ||
+      q.includes("wikipedia") ||
+      q.includes("compare") ||
+      q.includes("standard") ||
+      q.includes("rule") ||
+      q.includes("law") ||
+      q.includes("act") ||
+      q.includes("gst") ||
+      q.includes("hsn") ||
+      q.includes("sac") ||
+      q.includes("ind as") ||
+      q.includes("as 26") ||
+      q.includes("who is") ||
+      q.includes("what is") ||
+      q.includes("explain") ||
+      q.includes("manufacturer") ||
+      q.includes("bfw") ||
+      q.includes("thermax") ||
+      q.includes("kirloskar") ||
+      q.includes("siemens") ||
+      q.includes("benchmark");
+
+    // Step 3: Generative Drafting Request?
+    const wantsDraft =
+      q.includes("draft") ||
+      q.includes("write an email") ||
+      q.includes("write email") ||
+      q.includes("compose") ||
+      q.includes("generate sop") ||
+      q.includes("sop") ||
+      q.includes("checklist") ||
+      q.includes("memo") ||
+      q.includes("board summary") ||
+      q.includes("executive summary");
+
+    // Step 4: Write Action Proposals (Create Work Order / Assign Asset)
     const wantsCreateWo =
       (q.includes("create") || q.includes("open") || q.includes("raise") || q.includes("log")) &&
-      (q.includes("work order") || q.includes("repair") || q.includes("ticket") || q.includes("maintenance"));
+      (q.includes("work order") || q.includes("repair") || q.includes("ticket"));
 
     const wantsAssign =
       q.includes("assign") &&
       (matchedAsset || q.includes("ast-")) &&
       (matchedEmployee || q.includes("emp-"));
+
+    // Run real-world search in parallel if triggered OR if question has no obvious internal-only keyword
+    const internalOnlyHints = ["portfolio", "all modules", "employee master", "emp-", "assign asset", "create work order", "pending approval"];
+    const shouldQueryWeb =
+      isRealWorldQuery ||
+      (!internalOnlyHints.some((k) => q.includes(k)) && !wantsCreateWo && !wantsAssign);
+
+    const webResultPromise = shouldQueryWeb
+      ? searchRealWorldWeb(
+          matchedAsset && isRealWorldQuery
+            ? `${message} ${String(matchedAsset.manufacturer ?? "")} ${String(matchedAsset.asset_type ?? "")}`
+            : message
+        )
+      : Promise.resolve(null);
 
     if (wantsCreateWo) {
       const targetAsset = matchedAsset ?? assets[0];
@@ -204,24 +281,20 @@ export async function POST(req: NextRequest) {
         matchedEmployee ??
         employees.find((e) => String(e.location_code) === String(targetAsset?.location_code)) ??
         employees[0];
-      const mwoRes = await listTableRecords("MaintenanceWorkOrder");
-      const nextNo = `MWO-2026-${String(mwoRes.rows.length + 101)}`;
-      const priority = q.includes("critical")
-        ? "Critical"
-        : q.includes("low")
-        ? "Low"
-        : "High";
+      const mwoRows = dataset.MaintenanceWorkOrder ?? [];
+      const nextNo = `MWO-2026-${String(mwoRows.length + 101)}`;
+      const priority = q.includes("critical") ? "Critical" : q.includes("low") ? "Low" : "High";
       const issueMatch = message.match(/for\s+(.+)$/i);
       const issueSummary = issueMatch
         ? issueMatch[1].slice(0, 80)
-        : `Agent-scheduled inspection & preventive check for ${String(targetAsset?.asset_tag ?? "asset")}`;
+        : `Scheduled inspection & preventive service for ${String(targetAsset?.asset_tag)}`;
 
       steps.push({
         step: steps.length + 1,
         tool: "prepare_work_order",
         input: `asset=${String(targetAsset?.asset_tag)}, assignee=${String(assignee?.employee_name)}`,
         status: "completed",
-        summary: `Resolved asset ${String(targetAsset?.asset_tag)} and custodian ${String(assignee?.employee_name)} from Employee Master.`,
+        summary: `Prepared ${priority} work order ${nextNo} using Asset Master & Employee Master.`,
       });
 
       pendingAction = {
@@ -241,7 +314,7 @@ export async function POST(req: NextRequest) {
       };
       pendingActionLabel = `Confirm & Create ${nextNo}`;
       replyParts.push(
-        `I prepared a **${priority}** priority repair work order (**${nextNo}**) for **${String(targetAsset?.asset_tag)}** assigned to **${String(assignee?.employee_name)}** (${String(assignee?.department)}). Click **${pendingActionLabel}** below to commit it to the database.`
+        `Prepared a **${priority}** work order (**${nextNo}**) for **${String(targetAsset?.asset_tag)}** assigned to **${String(assignee?.employee_name)}** (${String(assignee?.department)}).`
       );
       cards.push({
         title: `Draft Work Order: ${nextNo}`,
@@ -253,14 +326,14 @@ export async function POST(req: NextRequest) {
         ],
       });
     } else if (wantsAssign && matchedAsset && matchedEmployee) {
-      const asnRes = await listTableRecords("AssetAssignment");
-      const nextNo = `ASN-2026-${String(asnRes.rows.length + 101)}`;
+      const asnRows = dataset.AssetAssignment ?? [];
+      const nextNo = `ASN-2026-${String(asnRows.length + 101)}`;
       steps.push({
         step: steps.length + 1,
         tool: "prepare_asset_assignment",
         input: `asset=${String(matchedAsset.asset_tag)}, employee=${String(matchedEmployee.employee_id)}`,
         status: "completed",
-        summary: `Verified ${String(matchedAsset.asset_tag)} and ${String(matchedEmployee.employee_id)} (${String(matchedEmployee.employee_name)}).`,
+        summary: `Resolved asset ${String(matchedAsset.asset_tag)} and employee ${String(matchedEmployee.employee_id)}.`,
       });
       pendingAction = {
         type: "assign_asset",
@@ -278,11 +351,27 @@ export async function POST(req: NextRequest) {
       };
       pendingActionLabel = `Confirm Assignment ${nextNo}`;
       replyParts.push(
-        `Ready to assign **${String(matchedAsset.asset_tag)} (${String(matchedAsset.asset_name)})** to **${String(matchedEmployee.employee_id)} — ${String(matchedEmployee.employee_name)}** (${String(matchedEmployee.department)}).`
+        `Ready to assign **${String(matchedAsset.asset_tag)}** to **${String(matchedEmployee.employee_id)} — ${String(matchedEmployee.employee_name)}**.`
       );
     }
 
-    // INTENT 2: Depreciation / Amortisation Calculation Engine
+    // Generative Document / Email / SOP Drafting
+    if (wantsDraft) {
+      draft = generateErpDraft(message, dataset, matchedAsset, matchedEmployee);
+      steps.push({
+        step: steps.length + 1,
+        tool: `generate_erp_draft(${draft.kind})`,
+        input: matchedAsset ? String(matchedAsset.asset_tag) : "Portfolio",
+        status: "completed",
+        summary: `Generated "${draft.title}" grounded with live INR costs, dates, and statutory compliance terms.`,
+      });
+      replyParts.push(
+        `I generated **${draft.title}** using live data from your ERP database. You can copy and send it directly below.`
+      );
+      suggestions.push("Create a work order from this", "Check related compliance alerts");
+    }
+
+    // Depreciation / Amortisation Calculation Engine
     if (
       q.includes("depreciation") ||
       q.includes("amortisation") ||
@@ -298,9 +387,9 @@ export async function POST(req: NextRequest) {
           ? assets.find((a) => String(a.asset_type ?? "").toLowerCase().includes("intangible")) ?? assets[0]
           : assets[0]);
 
-      const cat = categories.find(
-        (c) => String(c.category_code) === String(targetAsset?.category_code)
-      );
+      const cat =
+        matchedCategory ??
+        categories.find((c) => String(c.category_code) === String(targetAsset?.category_code));
       const isIntangible =
         cat?.asset_nature === "Intangible" ||
         String(targetAsset?.asset_type ?? "").toLowerCase().includes("intangible") ||
@@ -344,21 +433,20 @@ export async function POST(req: NextRequest) {
         tool: "compute_dep_or_amort",
         input: `tag=${String(targetAsset?.asset_tag)}, method=${method}, nature=${isIntangible ? "Intangible" : "Tangible"}`,
         status: "completed",
-        summary: `Calculated monthly ${chargeName.toLowerCase()} = ${formatINR(calc.periodDepreciation)} at ${calc.effectiveRatePercent}% p.a.`,
+        summary: `Monthly ${chargeName} = ${formatINR(calc.periodDepreciation)} (${calc.effectiveRatePercent}% p.a., ${life}y life).`,
       });
 
       replyParts.push(
-        `Live **${method} ${chargeName}** computed for **${String(targetAsset?.asset_tag)} (${String(targetAsset?.asset_name)})**: Monthly charge is **${formatINR(calc.periodDepreciation)}**, bringing Closing Book Value to **${formatINR(calc.closingWdv)}**.`
+        `**${method} ${chargeName}** for **${String(targetAsset?.asset_tag)} (${String(targetAsset?.asset_name)})**: Monthly charge is **${formatINR(calc.periodDepreciation)}**, reducing book value to **${formatINR(calc.closingWdv)}**.`
       );
       cards.push({
         title: `${chargeName} Calculation (${method})`,
         rows: [
           { label: "Asset", value: String(targetAsset?.asset_tag) },
-          { label: "Classification", value: isIntangible ? "Intangible (Ind AS 38)" : "Tangible (Schedule II)" },
+          { label: "Standard", value: isIntangible ? "Ind AS 38 / AS 26 (0% residual)" : "Companies Act Sch II (5% floor)" },
           { label: "Annual Rate", value: `${calc.effectiveRatePercent}% (${life} yrs)` },
           { label: `Monthly ${chargeName}`, value: formatINR(calc.periodDepreciation) },
           { label: "Closing Book Value", value: formatINR(calc.closingWdv) },
-          { label: "Residual / Scrap", value: formatINR(scrap) },
         ],
       });
       links.push({
@@ -367,16 +455,66 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // INTENT 3: Employee Master 360 Lookup
-    if (matchedEmployee && !wantsCreateWo && !wantsAssign) {
-      const [asnRes, mwoRes, aprRes] = await Promise.all([
-        listTableRecords("AssetAssignment"),
-        listTableRecords("MaintenanceWorkOrder"),
-        listTableRecords("AssetApproval"),
-      ]);
+    // Current Module Summarization (Meta-AI contextual awareness!)
+    if (
+      currentModuleId &&
+      (q.includes("this module") || q.includes("this page") || q.includes("here") || q.includes("summarize this"))
+    ) {
+      const modRows = dataset[currentModuleId] ?? [];
+      const modMeta = ASSET_MODULES.find((m) => m.id === currentModuleId);
+      const totalVal =
+        modMeta?.metricMode === "currency" && modMeta.metricField
+          ? modRows.reduce((s, r) => s + Number(r[modMeta.metricField!] || 0), 0)
+          : 0;
+      steps.push({
+        step: steps.length + 1,
+        tool: "inspect_active_module",
+        input: currentModuleId,
+        status: "completed",
+        summary: `Inspected ${modRows.length} live records in ${getModuleDisplayName(currentModuleId)}.`,
+      });
+      replyParts.push(
+        `You are viewing **${getModuleDisplayName(currentModuleId)}**, which currently holds **${modRows.length} record(s)**${totalVal > 0 ? ` totaling **${formatINR(totalVal)}**` : ""}.`
+      );
+    }
+
+    // Full Cross-21-Module Search (handles GL accounts, POs, invoices, vendors, transfers, disposals, audit logs, locations)
+    const crossMatches = searchAcrossAllErpTables(dataset, message, 6);
+    if (crossMatches.length > 0 && !wantsCreateWo && !wantsAssign) {
+      steps.push({
+        step: steps.length + 1,
+        tool: "search_all_21_erp_modules",
+        input: `${Object.keys(dataset).length} tables queried`,
+        status: "completed",
+        summary: `Matched ${crossMatches.length} record(s) across ${Array.from(new Set(crossMatches.map((m) => m.tableDisplayName))).join(", ")}.`,
+      });
+
+      if (replyParts.length === 0 && !matchedAsset && !matchedEmployee) {
+        replyParts.push(
+          `Found **${crossMatches.length}** matching ERP record(s) across your database:`
+        );
+      }
+
+      cards.push({
+        title: "Internal ERP Cross-Module Matches",
+        rows: crossMatches.slice(0, 5).map((m) => ({
+          label: m.tableDisplayName,
+          value: m.snippet,
+        })),
+      });
+
+      for (const m of crossMatches.slice(0, 2)) {
+        if (!links.some((l) => l.href.startsWith(`/modules/${m.table}`))) {
+          links.push({ label: `Open ${m.tableDisplayName}`, href: `/modules/${m.table}` });
+        }
+      }
+    }
+
+    // Employee Master 360 Lookup
+    if (matchedEmployee && !wantsCreateWo && !wantsAssign && !wantsDraft) {
       const empId = String(matchedEmployee.employee_id ?? "");
       const empNameLower = String(matchedEmployee.employee_name ?? "").toLowerCase();
-      const empAsn = asnRes.rows.filter(
+      const empAsn = (dataset.AssetAssignment ?? []).filter(
         (a) =>
           String(a.employee_id ?? "").toLowerCase() === empId.toLowerCase() ||
           String(a.employee_name ?? "").toLowerCase().includes(empNameLower)
@@ -386,84 +524,25 @@ export async function POST(req: NextRequest) {
           String(a.employee_id ?? "").toLowerCase() === empId.toLowerCase() ||
           String(a.custodian ?? "").toLowerCase().includes(empNameLower)
       );
-      const empWo = mwoRes.rows.filter((w) =>
+      const empWo = (dataset.MaintenanceWorkOrder ?? []).filter((w) =>
         String(w.assigned_to ?? "").toLowerCase().includes(empNameLower)
       );
-      const empApr = aprRes.rows.filter(
-        (ap) =>
-          String(ap.requested_by ?? "").toLowerCase().includes(empNameLower) ||
-          String(ap.approver_name ?? "").toLowerCase().includes(empNameLower)
-      );
-
       steps.push({
         step: steps.length + 1,
         tool: "lookup_employee_links",
-        input: `employee_id=${empId}`,
+        input: empId,
         status: "completed",
-        summary: `Found ${empAsn.length} formal assignments, ${empCustody.length} custody assets, ${empWo.length} work orders.`,
+        summary: `${empAsn.length} assignment(s), ${empCustody.length} custody asset(s), ${empWo.length} work order(s).`,
       });
-
       replyParts.push(
-        `**${empId} — ${String(matchedEmployee.employee_name)}** (${String(matchedEmployee.designation)}, ${String(matchedEmployee.department)} at ${String(matchedEmployee.location_code)}) holds **${empCustody.length}** custody asset(s), **${empAsn.length}** formal assignment(s), **${empWo.length}** work order(s), and **${empApr.length}** approval link(s).`
+        `**${empId} — ${String(matchedEmployee.employee_name)}** (${String(matchedEmployee.designation)}, ${String(matchedEmployee.department)} at ${String(matchedEmployee.location_code)}) oversees **${empCustody.length}** custody asset(s), **${empAsn.length}** assignment(s), and **${empWo.length}** work order(s).`
       );
-      cards.push({
-        title: `Employee 360: ${empId}`,
-        rows: [
-          { label: "Name & Role", value: `${String(matchedEmployee.employee_name)} (${String(matchedEmployee.designation)})` },
-          { label: "Dept & Plant", value: `${String(matchedEmployee.department)} • ${String(matchedEmployee.location_code)}` },
-          { label: "Cost Center", value: String(matchedEmployee.cost_center ?? "-") },
-          { label: "Assigned Assets", value: empAsn.map((x) => x.asset_tag).join(", ") || "None" },
-          { label: "Custody Assets", value: empCustody.map((x) => x.asset_tag).join(", ") || "None" },
-        ],
-      });
-      links.push({
-        label: "Open Employee Master",
-        href: "/modules/EmployeeMaster",
-      });
-    }
-
-    // INTENT 4: Asset 360 Lookup
-    if (matchedAsset && !wantsCreateWo && !wantsAssign && !q.includes("calculate")) {
-      const tag = String(matchedAsset.asset_tag ?? "");
-      const [finRes, insRes, wrnRes] = await Promise.all([
-        listTableRecords("AssetFinancial"),
-        listTableRecords("AssetInsurance"),
-        listTableRecords("AssetWarranty"),
-      ]);
-      const fin = finRes.rows.find((f) => String(f.asset_tag) === tag);
-      const ins = insRes.rows.find((i) => String(i.asset_tag) === tag);
-      const wrn = wrnRes.rows.find((w) => String(w.asset_tag) === tag);
-
-      steps.push({
-        step: steps.length + 1,
-        tool: "lookup_asset_360",
-        input: `asset_tag=${tag}`,
-        status: "completed",
-        summary: `Retrieved AssetMaster, Financial, Insurance, and Warranty details for ${tag}.`,
-      });
-
-      if (replyParts.length === 0) {
-        replyParts.push(
-          `**${tag} — ${String(matchedAsset.asset_name)}** (${String(matchedAsset.asset_type)}) is located at **${String(matchedAsset.location_code)}** with Net Book Value **${formatINR(Number(matchedAsset.current_book_value_inr || 0))}** (Custodian: ${String(matchedAsset.custodian ?? "Unassigned")}).`
-        );
+      if (!links.some((l) => l.href === "/modules/EmployeeMaster")) {
+        links.push({ label: "Open Employee Master", href: "/modules/EmployeeMaster" });
       }
-      cards.push({
-        title: `Asset 360: ${tag}`,
-        rows: [
-          { label: "Purchase Cost / NBV", value: `${formatINR(Number(matchedAsset.purchase_value_inr || 0))} / ${formatINR(Number(matchedAsset.current_book_value_inr || 0))}` },
-          { label: "Category & Location", value: `${String(matchedAsset.category_code)} • ${String(matchedAsset.location_code)}` },
-          { label: "Custodian", value: String(matchedAsset.custodian ?? matchedAsset.employee_name ?? "-") },
-          { label: "Dep. Method", value: String(fin?.depreciation_method ?? "See Category") },
-          { label: "Warranty / Insurance", value: `${String(wrn?.warranty_end_date ?? "N/A")} • ${String(ins?.policy_no ?? "Uninsured")}` },
-        ],
-      });
-      links.push({
-        label: `Inspect ${tag} in Asset Master`,
-        href: `/modules/AssetMaster?asset_tag=${encodeURIComponent(tag)}`,
-      });
     }
 
-    // INTENT 5: Compliance, Expiring Warranties, Insurance, Approvals & Audits
+    // Compliance & Risk Audit Scan
     if (
       q.includes("alert") ||
       q.includes("expir") ||
@@ -472,137 +551,123 @@ export async function POST(req: NextRequest) {
       q.includes("approval") ||
       q.includes("pending") ||
       q.includes("audit") ||
-      q.includes("risk") ||
-      q.includes("due")
+      q.includes("risk")
     ) {
-      const [insRes, wrnRes, mwoRes, aprRes] = await Promise.all([
-        listTableRecords("AssetInsurance"),
-        listTableRecords("AssetWarranty"),
-        listTableRecords("MaintenanceWorkOrder"),
-        listTableRecords("AssetApproval"),
-      ]);
-
-      const insDue = insRes.rows.filter((i) =>
-        String(i.status ?? "").toLowerCase().includes("renewal") ||
-        String(i.status ?? "").toLowerCase().includes("expir")
+      const insDue = (dataset.AssetInsurance ?? []).filter((i) =>
+        String(i.status ?? "").toLowerCase().match(/renewal|expir/)
       );
-      const wrnSoon = wrnRes.rows.filter((w) =>
+      const wrnSoon = (dataset.AssetWarranty ?? []).filter((w) =>
         String(w.status ?? "").toLowerCase().includes("expir")
       );
-      const openWo = mwoRes.rows.filter(
+      const openWo = (dataset.MaintenanceWorkOrder ?? []).filter(
         (w) => String(w.status ?? "").toLowerCase() !== "closed"
       );
-      const pendingApr = aprRes.rows.filter(
+      const pendingApr = (dataset.AssetApproval ?? []).filter(
         (a) => String(a.status ?? "").toLowerCase() === "pending"
       );
-
       steps.push({
         step: steps.length + 1,
         tool: "audit_compliance_alerts",
-        input: "AssetInsurance, AssetWarranty, MaintenanceWorkOrder, AssetApproval",
+        input: "Insurance, Warranty, Work Orders, Approvals",
         status: "completed",
-        summary: `Scanned ${insRes.rows.length} policies, ${wrnRes.rows.length} warranties, ${openWo.length} open work orders, ${pendingApr.length} pending approvals.`,
+        summary: `${insDue.length} policy renewal(s), ${wrnSoon.length} expiring warranty(ies), ${openWo.length} open WO, ${pendingApr.length} pending approval(s).`,
       });
-
       replyParts.push(
-        `Compliance scan complete: **${insDue.length}** insurance renewal(s), **${wrnSoon.length}** expiring warranty(ies), **${openWo.length}** open maintenance work order(s), and **${pendingApr.length}** pending approval sign-off(s).`
+        `Compliance audit: **${insDue.length}** insurance policy due for renewal, **${wrnSoon.length}** expiring warranty, **${openWo.length}** open repair work order(s), and **${pendingApr.length}** pending approval sign-off(s).`
       );
-      cards.push({
-        title: "Compliance & Risk Alerts",
-        rows: [
-          {
-            label: "Insurance Renewal",
-            value:
-              insDue.map((i) => `${i.policy_no} (${i.asset_tag}, exp ${i.expiry_date})`).join("; ") ||
-              "All policies current",
-          },
-          {
-            label: "Warranty Expiring",
-            value:
-              wrnSoon.map((w) => `${w.warranty_no} (${w.asset_tag}, exp ${w.warranty_end_date})`).join("; ") ||
-              "No imminent expiry",
-          },
-          {
-            label: "Open Work Orders",
-            value:
-              openWo.map((w) => `${w.work_order_no} (${w.priority} • ${w.asset_tag})`).join("; ") ||
-              "None",
-          },
-          {
-            label: "Pending Approvals",
-            value:
-              pendingApr.map((a) => `${a.approval_no} (${formatINR(Number(a.amount_inr || 0))})`).join("; ") ||
-              "None",
-          },
-        ],
-      });
-      links.push(
-        { label: "Asset Insurance", href: "/modules/AssetInsurance" },
-        { label: "Asset Approval", href: "/modules/AssetApproval" }
-      );
+      suggestions.push("Draft renewal email for expiring insurance & warranty");
     }
 
-    // INTENT 6: Navigation shortcut or General Portfolio Summary fallback
-    const matchedNav = ASSET_MODULES.find((m) => {
-      const disp = getModuleDisplayName(m.id).toLowerCase();
-      return q.includes(m.id.toLowerCase()) || q.includes(disp);
-    });
-    if (matchedNav && !links.some((l) => l.href.includes(matchedNav.id))) {
-      links.push({
-        label: `Open ${getModuleDisplayName(matchedNav.id)}`,
-        href: `/modules/${matchedNav.id}`,
-      });
-    }
-
-    if (steps.length === 0) {
-      const tangibleCats = categories.filter((c) => c.asset_nature !== "Intangible").length;
-      const intangibleCats = categories.filter((c) => c.asset_nature === "Intangible").length;
+    // Await Parallel Real-World Web Search
+    const webResult = await webResultPromise;
+    if (webResult && webResult.sources.length > 0) {
+      webSources = webResult.sources;
       steps.push({
-        step: 1,
-        tool: "inspect_portfolio_summary",
-        input: "All 21 Asset Management Modules",
+        step: steps.length + 1,
+        tool: "search_real_world_web",
+        input: webResult.query,
         status: "completed",
-        summary: `Aggregated ${assets.length} assets, ${employees.length} employees, ${summary.metrics.AssetDepreciation?.count ?? 0} dep/amort entries (${summary.source}).`,
+        summary: `Retrieved ${webResult.sources.length} real-world reference(s) (${Array.from(
+          new Set(webResult.sources.map((s) => s.provider))
+        ).join(", ")}).`,
       });
       replyParts.push(
-        `Portfolio Summary (${summary.source === "supabase" ? "PostgreSQL" : "Local Store"}): **${assets.length}** registered assets totaling **${formatINR(summary.metrics.AssetMaster?.totalAmount ?? 0)}** Net Book Value across **${tangibleCats}** Tangible & **${intangibleCats}** Intangible classes, managed by **${employees.length}** employees.`
+        `**Real-World Context (${Array.from(new Set(webResult.sources.map((s) => s.provider))).join(" + ")}):**\n${webResult.synthesizedSummary}`
+      );
+    }
+
+    // Portfolio Snapshot if nothing matched specifically (or user asked for all data)
+    if (q.includes("all data") || q.includes("full status") || q.includes("portfolio") || replyParts.length === 0) {
+      const totalRecordsAcrossAllTables = Object.values(dataset).reduce(
+        (s, list) => s + list.length,
+        0
+      );
+      steps.push({
+        step: steps.length + 1,
+        tool: "inspect_full_erp_portfolio",
+        input: `${Object.keys(dataset).length} ERP tables`,
+        status: "completed",
+        summary: `Indexed ${totalRecordsAcrossAllTables} records across all ERP modules (${summary.source}).`,
+      });
+      replyParts.unshift(
+        `**Full NEXORA ERP Snapshot (${totalRecordsAcrossAllTables} live records across ${Object.keys(dataset).length} tables):** Net Book Value is **${formatINR(summary.metrics.AssetMaster?.totalAmount ?? 0)}** across **${assets.length}** assets, **${employees.length}** employees, **${formatINR(summary.metrics.AssetAcquisition?.totalAmount ?? 0)}** capitalized CapEx, **${formatINR(summary.metrics.AssetDepreciation?.totalAmount ?? 0)}** posted Dep. & Amortisation, and **${formatINR(summary.metrics.AssetInsurance?.totalAmount ?? 0)}** insured coverage.`
       );
       cards.push({
-        title: "Live Enterprise Snapshot",
+        title: "All-Module Portfolio Summary",
         rows: [
-          { label: "Total Assets / NBV", value: `${assets.length} assets • ${formatINR(summary.metrics.AssetMaster?.totalAmount ?? 0)}` },
-          { label: "Capitalized Value", value: formatINR(summary.metrics.AssetAcquisition?.totalAmount ?? 0) },
-          { label: "Posted Dep. & Amort.", value: formatINR(summary.metrics.AssetDepreciation?.totalAmount ?? 0) },
-          { label: "Insured Coverage", value: formatINR(summary.metrics.AssetInsurance?.totalAmount ?? 0) },
-          { label: "Staff Directory", value: `${employees.length} active employees` },
+          { label: "Asset Master (NBV)", value: `${assets.length} assets • ${formatINR(summary.metrics.AssetMaster?.totalAmount ?? 0)}` },
+          { label: "Categories (Tangible/Intangible)", value: `${categories.filter((c) => c.asset_nature !== "Intangible").length} Tangible / ${categories.filter((c) => c.asset_nature === "Intangible").length} Intangible` },
+          { label: "Procurement (PR / PO / GRN / Pay)", value: `${(dataset.AssetPurchaseRequest ?? []).length} PR • ${(dataset.AssetPurchaseOrder ?? []).length} PO • ${(dataset.AssetVendorPayment ?? []).length} Payments` },
+          { label: "Employee Master", value: `${employees.length} Staff • ${(dataset.AssetAssignment ?? []).length} Assignments` },
+          { label: "Audit Log Events", value: `${(dataset.AssetAuditLog ?? []).length} logged events` },
         ],
       });
-      if (links.length === 0) {
-        links.push(
-          { label: "Asset Master", href: "/modules/AssetMaster" },
-          { label: "Employee Master", href: "/modules/EmployeeMaster" },
-          { label: "Dep. & Amortisation", href: "/modules/AssetDepreciation" }
+    }
+
+    if (links.length === 0) {
+      links.push(
+        { label: "Asset Master", href: "/modules/AssetMaster" },
+        { label: "Employee Master", href: "/modules/EmployeeMaster" },
+        { label: "Dep. & Amortisation", href: "/modules/AssetDepreciation" }
+      );
+    }
+
+    if (suggestions.length === 0) {
+      if (matchedAsset) {
+        const tag = String(matchedAsset.asset_tag);
+        suggestions.push(
+          `Calculate depreciation/amortisation for ${tag}`,
+          `Draft maintenance SOP for ${tag}`,
+          `Compare ${String(matchedAsset.manufacturer ?? "asset")} with real-world India rules`
+        );
+      } else {
+        suggestions.push(
+          "Compare CAT-SWL with real-world Ind AS 38 & Sec. 32(1)(ii)",
+          "Draft executive board summary of all ERP data",
+          "Look up Thermax Limited & check AST-BLR-012"
         );
       }
     }
 
     let finalReply = replyParts.join("\n\n");
-    let engineLabel = "NEXORA Open-Source Tool Agent (Free Built-In)";
+    let engineLabel = "NEXORA Meta-Style Open-Source Hybrid Agent (ERP + Web)";
 
-    // Optional Free Open-Source Ollama Local LLM synthesis (if user enabled it & local Ollama is running)
-    if (body.useOllama && !pendingAction) {
-      const grounded = JSON.stringify({ steps, cards, summary: finalReply });
-      const ollamaAnswer = await tryOllamaSynthesis(
-        body.ollamaUrl || "http://127.0.0.1:11434",
-        body.ollamaModel || "llama3.2",
-        message,
-        grounded
-      );
-      if (ollamaAnswer) {
-        finalReply = ollamaAnswer;
-        engineLabel = `Ollama Open-Source (${body.ollamaModel || "llama3.2"}) + Tool Agent`;
+    const groundedPayload = JSON.stringify({
+      matchedAsset: matchedAsset ? { asset_tag: matchedAsset.asset_tag, asset_name: matchedAsset.asset_name, manufacturer: matchedAsset.manufacturer, current_book_value_inr: matchedAsset.current_book_value_inr } : null,
+      matchedEmployee: matchedEmployee ? { employee_id: matchedEmployee.employee_id, employee_name: matchedEmployee.employee_name, department: matchedEmployee.department } : null,
+      cards,
+      webSources,
+      draft: draft ? { title: draft.title } : null,
+      computedSummary: finalReply,
+    });
+
+    if (body.llmMode && body.llmMode !== "builtin" && !pendingAction) {
+      const llmReply = await tryExternalOpenSourceLlm(body, groundedPayload, message);
+      if (llmReply) {
+        finalReply = llmReply.text;
+        engineLabel = llmReply.label;
       } else {
-        engineLabel = "NEXORA Open-Source Tool Agent (Ollama offline — fallback)";
+        engineLabel = "NEXORA Hybrid Agent (External LLM unreachable — built-in OSS active)";
       }
     }
 
@@ -611,15 +676,16 @@ export async function POST(req: NextRequest) {
       reply: finalReply,
       steps,
       cards,
-      links,
+      links: links.slice(0, 4),
+      webSources,
+      draft,
+      suggestions: suggestions.slice(0, 3),
       pendingAction,
       pendingActionLabel,
     });
   } catch (err) {
     return NextResponse.json(
-      {
-        error: err instanceof Error ? err.message : "Agent execution error",
-      },
+      { error: err instanceof Error ? err.message : "Agent execution error" },
       { status: 500 }
     );
   }
