@@ -261,16 +261,31 @@ export async function POST(req: NextRequest) {
       (matchedAsset || q.includes("ast-")) &&
       (matchedEmployee || q.includes("emp-"));
 
-    // Run real-world search in parallel if triggered OR if question has no obvious internal-only keyword
-    const internalOnlyHints = ["portfolio", "all modules", "employee master", "emp-", "assign asset", "create work order", "pending approval"];
+    // Run real-world search only when asked or when real-world context adds genuine value
+    const internalOnlyHints = [
+      "portfolio",
+      "all erp data",
+      "all data",
+      "summary",
+      "compliance alerts",
+      "all modules",
+      "employee master",
+      "emp-",
+      "assign asset",
+      "create work order",
+      "pending approval",
+    ];
     const shouldQueryWeb =
       isRealWorldQuery ||
-      (!internalOnlyHints.some((k) => q.includes(k)) && !wantsCreateWo && !wantsAssign);
+      (!wantsDraft &&
+        !wantsCreateWo &&
+        !wantsAssign &&
+        !internalOnlyHints.some((k) => q.includes(k)));
 
     const webResultPromise = shouldQueryWeb
       ? searchRealWorldWeb(
-          matchedAsset && isRealWorldQuery
-            ? `${message} ${String(matchedAsset.manufacturer ?? "")} ${String(matchedAsset.asset_type ?? "")}`
+          matchedAsset && isRealWorldQuery && !q.includes("bharat fritz")
+            ? `${message} ${String(matchedAsset.manufacturer ?? "")}`
             : message
         )
       : Promise.resolve(null);
@@ -596,8 +611,15 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Portfolio Snapshot if nothing matched specifically (or user asked for all data)
-    if (q.includes("all data") || q.includes("full status") || q.includes("portfolio") || replyParts.length === 0) {
+    // Portfolio Snapshot if user asked for summary / all data or fallback
+    if (
+      q.includes("all data") ||
+      q.includes("all erp data") ||
+      q.includes("full status") ||
+      q.includes("portfolio") ||
+      (q.includes("summary") && !wantsDraft) ||
+      replyParts.length === 0
+    ) {
       const totalRecordsAcrossAllTables = Object.values(dataset).reduce(
         (s, list) => s + list.length,
         0

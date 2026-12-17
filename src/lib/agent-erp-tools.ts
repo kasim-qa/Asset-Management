@@ -73,6 +73,13 @@ export function searchAcrossAllErpTables(
           "memo",
           "report",
           "compare",
+          "erp",
+          "summary",
+          "risks",
+          "risk",
+          "look",
+          "rules",
+          "rule",
         ].includes(t)
     );
 
@@ -280,6 +287,15 @@ export function generateErpDraft(
   const insDue = insRows.find((i) => String(i.status).toLowerCase().includes("renewal")) ?? insRows[0];
   const wrnSoon = wrnRows.find((w) => String(w.status).toLowerCase().includes("expir")) ?? wrnRows[0];
   const target = matchedAsset;
+
+  // Insurance & Warranty Renewal Email Draft (prioritize over stale multi-turn asset match)
+  if (q.includes("insurance") || q.includes("warranty") || q.includes("renewal")) {
+    return {
+      kind: "email",
+      title: "Draft Insurance & Warranty Renewal Notice",
+      content: `Subject: Urgent Renewal Request — Policy ${String(insDue?.policy_no ?? "POL-NIA-55190")} & Warranty ${String(wrnSoon?.warranty_no ?? "WRN-2026-002")}\n\nDear Partner / Underwriting Desk,\n\nWe are initiating the FY 2026-27 renewal review for NEXORA Asset One Pvt Ltd:\n\n1. Insurance Policy: ${String(insDue?.policy_no ?? "POL-NIA-55190")} (${String(insDue?.insurer_name ?? "Insurer")}) for ${String(insDue?.asset_tag ?? "")} — Coverage ${formatINR(Number(insDue?.sum_insured_inr || 0))}, Expiry ${String(insDue?.expiry_date ?? "")}.\n2. OEM Warranty Check: ${String(wrnSoon?.warranty_no ?? "WRN-2026-002")} (${String(wrnSoon?.warranty_provider ?? "OEM")}) expiring ${String(wrnSoon?.warranty_end_date ?? "")}.\n\nKindly share the renewal quote, endorsement terms, and GST tax invoice at your earliest convenience.\n\nRegards,\nFinance & Asset Operations — NEXORA ASSET ONE PVT LTD`,
+    };
+  }
 
   if (target) {
     return {

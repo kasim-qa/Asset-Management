@@ -104,9 +104,10 @@ async function fetchJsonWithTimeout(url: string, timeoutMs = 3500) {
 
 export function cleanSearchTerms(rawQuery: string): string {
   return rawQuery
-    .replace(/\b(what is|who is|tell me about|search|find|check|compare|with|our|and|the|for|in|of|to|on|real world|real-world|explain|latest|current|about)\b/gi, " ")
+    .replace(/\b(what is|who is|tell me about|look up|lookup|search|find|check|compare|with|our|and|the|for|in|of|to|on|real world|real-world|explain|latest|current|about|show|all|erp|data|summary|risks|risk|expiring|renewal|draft|email|related|compliance|alerts|alert)\b/gi, " ")
     .replace(/AST-[A-Z]+-\d+/gi, " ")
     .replace(/EMP-\d+/gi, " ")
+    .replace(/CAT-[A-Z]+/gi, " ")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -130,10 +131,22 @@ export async function searchRealWorldWeb(
   }
 
   // 2. Query live open web APIs (Wikipedia Search + Summary & DuckDuckGo Instant Answer) in parallel
-  const searchQuery = cleanSearchTerms(rawQuery) || rawQuery.slice(0, 80);
+  const searchQuery = cleanSearchTerms(rawQuery);
+  const queryTerms = searchQuery.toLowerCase().split(/\s+/).filter((w) => w.length >= 3);
+  if (queryTerms.length === 0) {
+    const topSources = sources.slice(0, 4);
+    return {
+      query: rawQuery,
+      sources: topSources,
+      synthesizedSummary: topSources
+        .map((s) => `• **${s.title}** (${s.provider}): ${s.snippet}`)
+        .join("\n"),
+    };
+  }
+
   const wikiSearchUrl = `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(
     searchQuery
-  )}&srlimit=2&format=json&origin=*`;
+  )}&srlimit=3&format=json&origin=*`;
   const ddgUrl = `https://api.duckduckgo.com/?q=${encodeURIComponent(
     searchQuery
   )}&format=json&no_html=1&skip_redirect=1`;
@@ -166,7 +179,12 @@ export async function searchRealWorldWeb(
 
   const wikiHits = wikiData?.query?.search;
   if (Array.isArray(wikiHits) && wikiHits.length > 0) {
-    const topTitle = String(wikiHits[0].title ?? "");
+    // Require relevance: title or snippet must share meaningful overlap with queryTerms
+    const bestHit = wikiHits.find((hit: { title?: string; snippet?: string }) => {
+      const text = `${String(hit.title ?? "")} ${String(hit.snippet ?? "")}`.toLowerCase();
+      return queryTerms.some((term) => text.includes(term));
+    });
+    const topTitle = bestHit ? String(bestHit.title ?? "") : "";
     const summaryData = topTitle
       ? await fetchJsonWithTimeout(
           `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(
@@ -176,21 +194,14 @@ export async function searchRealWorldWeb(
       : null;
 
     if (summaryData?.extract) {
-      sources.push({
-        title: String(summaryData.title || topTitle),
-        url:
-          summaryData.content_urls?.desktop?.page ||
-          `https://en.wikipedia.org/wiki/${encodeURIComponent(topTitle.replace(/\s+/g, "_"))}`,
-        snippet: String(summaryData.extract).slice(0, 360),
-        provider: "Wikipedia",
-      });
-    } else {
-      const stripped = String(wikiHits[0].snippet ?? "").replace(/<[^>]+>/g, "");
-      if (stripped) {
+      const extractLower = `${String(summaryData.title ?? "")} ${String(summaryData.extract)}`.toLowerCase();
+      if (queryTerms.some((term) => extractLower.includes(term))) {
         sources.push({
-          title: topTitle,
-          url: `https://en.wikipedia.org/wiki/${encodeURIComponent(topTitle.replace(/\s+/g, "_"))}`,
-          snippet: stripped.slice(0, 280),
+          title: String(summaryData.title || topTitle),
+          url:
+            summaryData.content_urls?.desktop?.page ||
+            `https://en.wikipedia.org/wiki/${encodeURIComponent(topTitle.replace(/\s+/g, "_"))}`,
+          snippet: String(summaryData.extract).slice(0, 360),
           provider: "Wikipedia",
         });
       }
