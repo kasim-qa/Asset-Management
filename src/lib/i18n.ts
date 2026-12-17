@@ -158,8 +158,8 @@ const EN_MODULES: Record<string, ModuleLocaleInfo> = {
   },
   AssetCategory: {
     name: "Asset Category",
-    purpose: "Asset classification",
-    subLabel: "HSN & Companies Act classes",
+    purpose: "Tangible & intangible asset classification",
+    subLabel: "Depreciation & amortisation classes",
     metricLabel: "Categories",
   },
   AssetLocation: {
@@ -187,16 +187,16 @@ const EN_MODULES: Record<string, ModuleLocaleInfo> = {
     metricLabel: "Capitalized Value",
   },
   AssetDepreciation: {
-    name: "Asset Depreciation",
-    purpose: "Depreciation transactions",
-    subLabel: "FY 2026-27 posted entries",
-    metricLabel: "Posted Depreciation",
+    name: "Depreciation & Amortisation",
+    purpose: "Tangible depreciation & intangible amortisation",
+    subLabel: "Tangible dep. & intangible amort.",
+    metricLabel: "Posted Dep. & Amort.",
   },
   DepreciationSchedule: {
-    name: "Depreciation Schedule",
-    purpose: "Future depreciation schedule",
-    subLabel: "Upcoming FY forecasts",
-    metricLabel: "Projected Dep.",
+    name: "Dep. & Amort. Schedule",
+    purpose: "Future depreciation & amortisation schedule",
+    subLabel: "Tangible & intangible FY forecasts",
+    metricLabel: "Projected Dep. & Amort.",
   },
   AssetMaintenance: {
     name: "Asset Maintenance",
@@ -484,8 +484,8 @@ const DICTIONARIES: Record<LanguageCode, TranslationDict> = {
       },
       AssetCategory: {
         name: "சொத்து வகை",
-        purpose: "சொத்து வகைப்பாடு",
-        subLabel: "HSN & நிறுவனச் சட்டம் பிரிவுகள்",
+        purpose: "பருப்பொருள் & அருவ சொத்து வகைப்பாடு",
+        subLabel: "தேய்மானம் & கழிவு பிரிவுகள்",
         metricLabel: "வகைகள்",
       },
       AssetLocation: {
@@ -513,16 +513,16 @@ const DICTIONARIES: Record<LanguageCode, TranslationDict> = {
         metricLabel: "மூலதன மதிப்பு",
       },
       AssetDepreciation: {
-        name: "சொத்து தேய்மானம்",
-        purpose: "தேய்மான பரிவர்த்தனைகள்",
+        name: "தேய்மானம் & கழிவு",
+        purpose: "பருப்பொருள் தேய்மானம் & அருவ சொத்து கழிவு",
         subLabel: "FY 2026-27 பதிவு செய்யப்பட்டவை",
-        metricLabel: "பதிவு தேய்மானம்",
+        metricLabel: "தேய்மானம் & கழிவு",
       },
       DepreciationSchedule: {
-        name: "தேய்மான அட்டவணை",
-        purpose: "எதிர்கால தேய்மான அட்டவணை",
+        name: "தேய்மானம் & கழிவு அட்டவணை",
+        purpose: "எதிர்கால தேய்மானம் & கழிவு அட்டவணை",
         subLabel: "வரவிருக்கும் நிதியாண்டு கணிப்புகள்",
-        metricLabel: "கணிக்கப்பட்ட தேய்மானம்",
+        metricLabel: "கணிக்கப்பட்ட கழிவு",
       },
       AssetMaintenance: {
         name: "சொத்து பராமரிப்பு",
@@ -707,8 +707,8 @@ const DICTIONARIES: Record<LanguageCode, TranslationDict> = {
       },
       AssetCategory: {
         name: "एसेट श्रेणी",
-        purpose: "संपत्ति वर्गीकरण",
-        subLabel: "HSN एवं कंपनी अधिनियम वर्ग",
+        purpose: "मूर्त व अमूर्त संपत्ति वर्गीकरण",
+        subLabel: "मूल्यह्रास व परिशोधन वर्ग",
         metricLabel: "श्रेणियाँ",
       },
       AssetLocation: {
@@ -736,16 +736,16 @@ const DICTIONARIES: Record<LanguageCode, TranslationDict> = {
         metricLabel: "पूंजीकृत मूल्य",
       },
       AssetDepreciation: {
-        name: "एसेट मूल्यह्रास",
-        purpose: "मूल्यह्रास लेन-देन",
+        name: "मूल्यह्रास व परिशोधन",
+        purpose: "मूर्त मूल्यह्रास एवं अमूर्त परिशोधन",
         subLabel: "FY 2026-27 पोस्ट प्रविष्टियाँ",
-        metricLabel: "पोस्ट किया गया मूल्यह्रास",
+        metricLabel: "मूल्यह्रास व परिशोधन",
       },
       DepreciationSchedule: {
-        name: "मूल्यह्रास अनुसूची",
-        purpose: "भविष्य की मूल्यह्रास अनुसूची",
+        name: "मूल्यह्रास व परिशोधन अनुसूची",
+        purpose: "भविष्य की मूल्यह्रास व परिशोधन अनुसूची",
         subLabel: "आगामी वित्तीय वर्ष अनुमान",
-        metricLabel: "अनुमानित मूल्यह्रास",
+        metricLabel: "अनुमानित राशि",
       },
       AssetMaintenance: {
         name: "एसेट रखरखाव",
@@ -930,8 +930,8 @@ const DICTIONARIES: Record<LanguageCode, TranslationDict> = {
       },
       AssetCategory: {
         name: "അസറ്റ് വിഭാഗം",
-        purpose: "ആസ്തി വർഗ്ഗീകരണം",
-        subLabel: "HSN & കമ്പനി നിയമ വിഭാഗങ്ങൾ",
+        purpose: "ദൃശ്യ & അദൃശ്യ ആസ്തി വർഗ്ഗീകരണം",
+        subLabel: "മൂല്യത്തകർച്ച & അമോർട്ടൈസേഷൻ വിഭാഗങ്ങൾ",
         metricLabel: "വിഭാഗങ്ങൾ",
       },
       AssetLocation: {
@@ -959,16 +959,16 @@ const DICTIONARIES: Record<LanguageCode, TranslationDict> = {
         metricLabel: "മൂലധന മൂല്യം",
       },
       AssetDepreciation: {
-        name: "അസറ്റ് മൂല്യത്തകർച്ച",
-        purpose: "മൂല്യത്തകർച്ച ഇടപാടുകൾ",
+        name: "മൂല്യത്തകർച്ചയും അമോർട്ടൈസേഷനും",
+        purpose: "ദൃശ്യ മൂല്യത്തകർച്ചയും അദൃശ്യ അമോർട്ടൈസേഷനും",
         subLabel: "FY 2026-27 രേഖപ്പെടുത്തിയവ",
-        metricLabel: "രേഖപ്പെടുത്തിയ മൂല്യത്തകർച്ച",
+        metricLabel: "മൂല്യത്തകർച്ച & അമോർട്ടൈസേഷൻ",
       },
       DepreciationSchedule: {
-        name: "മൂല്യത്തകർച്ച പട്ടിക",
-        purpose: "ഭാവി മൂല്യത്തകർച്ച പട്ടിക",
+        name: "മൂല്യത്തകർച്ച & അമോർട്ടൈസേഷൻ പട്ടിക",
+        purpose: "ഭാവി മൂല്യത്തകർച്ച & അമോർട്ടൈസേഷൻ പട്ടിക",
         subLabel: "വരാനിരിക്കുന്ന വർഷ പ്രവചനങ്ങൾ",
-        metricLabel: "പ്രതീക്ഷിത മൂല്യത്തകർച്ച",
+        metricLabel: "പ്രതീക്ഷിത തുക",
       },
       AssetMaintenance: {
         name: "അസറ്റ് അറ്റകുറ്റപ്പണി",

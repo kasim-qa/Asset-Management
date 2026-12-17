@@ -26,6 +26,11 @@ import {
   computeSuggestedRate,
   DEPRECIATION_RULE_PRESETS,
   generateDepreciationSchedule,
+  getChargeTypeForNature,
+  getDefaultRuleForNature,
+  isIntangibleRule,
+  type AssetNature,
+  type ChargeType,
   type DepreciationConvention,
   type DepreciationFrequency,
   type DepreciationMethod,
@@ -59,6 +64,7 @@ export function DepreciationWorkspace({
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [methodFilter, setMethodFilter] = useState<string>("All");
+  const [natureFilter, setNatureFilter] = useState<"All" | AssetNature>("All");
   const [notice, setNotice] = useState("");
 
   // Create / Edit Modal State
@@ -69,6 +75,7 @@ export function DepreciationWorkspace({
   // Engine / Form Parameters
   const [selectedAssetTag, setSelectedAssetTag] = useState("");
   const [assetName, setAssetName] = useState("");
+  const [assetNature, setAssetNature] = useState<AssetNature>("Tangible");
   const [rule, setRule] = useState<DepreciationRule>(
     "Companies Act 2013 (Schedule II)"
   );
@@ -88,6 +95,22 @@ export function DepreciationWorkspace({
   const [unitsProduced, setUnitsProduced] = useState(2500);
   const [status, setStatus] = useState("Posted");
 
+  const chargeType: ChargeType = getChargeTypeForNature(assetNature);
+  const isIntangible = assetNature === "Intangible";
+
+  function getRowNature(r: RecordRow): AssetNature {
+    if (
+      r.asset_nature === "Intangible" ||
+      String(r.charge_type) === "Amortisation" ||
+      isIntangibleRule(String(r.depreciation_rule ?? "")) ||
+      String(r.depreciation_no ?? "").startsWith("AMT") ||
+      String(r.schedule_no ?? "").startsWith("AMS")
+    ) {
+      return "Intangible";
+    }
+    return "Tangible";
+  }
+
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
@@ -101,18 +124,38 @@ export function DepreciationWorkspace({
       setDepRows(Array.isArray(depRes.rows) ? depRes.rows : []);
       setScheduleRows(Array.isArray(schRes.rows) ? schRes.rows : []);
       const loadedAssets = Array.isArray(astRes.rows) ? astRes.rows : [];
+      const loadedCats = Array.isArray(catRes.rows) ? catRes.rows : [];
       setAssets(loadedAssets);
-      setCategories(Array.isArray(catRes.rows) ? catRes.rows : []);
+      setCategories(loadedCats);
       setFinancials(Array.isArray(finRes.rows) ? finRes.rows : []);
       if (loadedAssets.length > 0 && !selectedAssetTag) {
-        const first = loadedAssets[0];
+        const first =
+          (assetTagFilter &&
+            loadedAssets.find(
+              (a: RecordRow) =>
+                String(a.asset_tag).toLowerCase() === assetTagFilter.toLowerCase()
+            )) ||
+          loadedAssets[0];
+        const firstCat = loadedCats.find(
+          (c: RecordRow) =>
+            String(c.category_code) === String(first.category_code)
+        );
+        const initNature: AssetNature =
+          firstCat?.asset_nature === "Intangible" ||
+          String(first.asset_type ?? "").toLowerCase().includes("intangible")
+            ? "Intangible"
+            : "Tangible";
         setSelectedAssetTag(String(first.asset_tag ?? ""));
         setAssetName(String(first.asset_name ?? ""));
+        setAssetNature(initNature);
+        if (initNature === "Intangible") {
+          setRule("Ind AS 38 / AS 26 (Intangible Amortisation)");
+        }
       }
     } finally {
       setLoading(false);
     }
-  }, [selectedAssetTag]);
+  }, [selectedAssetTag, assetTagFilter]);
 
   useEffect(() => {
     loadAll();
@@ -130,32 +173,66 @@ export function DepreciationWorkspace({
       (c) => String(c.category_code) === String(asset.category_code)
     );
 
+    const detectedNature: AssetNature =
+      cat?.asset_nature === "Intangible" ||
+      String(asset.asset_type ?? "").toLowerCase().includes("intangible")
+        ? "Intangible"
+        : "Tangible";
+
     const catMethod =
       (fin?.depreciation_method as DepreciationMethod) ||
       (cat?.depreciation_method as DepreciationMethod) ||
-      "WDV";
-    const life = Number(fin?.useful_life_years ?? cat?.useful_life_years ?? 15);
+      (detectedNature === "Intangible" ? "SLM" : "WDV");
+    const life = Number(
+      fin?.useful_life_years ??
+        cat?.useful_life_years ??
+        (detectedNature === "Intangible" ? 5 : 15)
+    );
+    const defaultSalvagePercent =
+      cat?.residual_scrap_percent != null
+        ? Number(cat.residual_scrap_percent) / 100
+        : detectedNature === "Intangible"
+        ? 0
+        : 0.05;
     const salvage = Number(
-      fin?.salvage_value_inr ?? Math.round(cost * 0.05)
+      fin?.salvage_value_inr ?? Math.round(cost * defaultSalvagePercent)
     );
     const rate =
       Number(cat?.companies_act_rate ?? 0) ||
       computeSuggestedRate(catMethod, cost, salvage, life);
 
+    const nextRule: DepreciationRule =
+      detectedNature === "Intangible"
+        ? catMethod === "WDV"
+          ? "Income Tax Act Sec. 32(1)(ii) (Intangible Block)"
+          : catMethod === "Unit of Production"
+          ? "Ind AS 38 — Usage / Revenue-Based Amortisation"
+          : "Ind AS 38 / AS 26 (Intangible Amortisation)"
+        : "Companies Act 2013 (Schedule II)";
+
+    setAssetNature(detectedNature);
+    setRule(nextRule);
     setAssetName(String(asset.asset_name ?? ""));
     setCapitalizedCost(cost);
     setOpeningWdv(book);
     setScrapValue(salvage);
-    setSalesValue(Math.round(book * 0.96));
+    setSalesValue(detectedNature === "Intangible" ? 0 : Math.round(book * 0.96));
     setUsefulLifeYears(life);
     setMethod(catMethod);
     setRatePercent(rate);
+  }
+
+  function applyNatureSwitch(nextNature: AssetNature) {
+    setAssetNature(nextNature);
+    const nextRule = getDefaultRuleForNature(nextNature);
+    applyRulePreset(nextRule);
   }
 
   function applyRulePreset(nextRule: DepreciationRule) {
     setRule(nextRule);
     const preset = DEPRECIATION_RULE_PRESETS.find((p) => p.rule === nextRule);
     if (!preset) return;
+    setAssetNature(preset.assetNature);
     setMethod(preset.defaultMethod);
     setConvention(preset.defaultConvention);
     const nextScrap = Math.round(
@@ -166,6 +243,8 @@ export function DepreciationWorkspace({
       setRatePercent(
         nextRule === "Income Tax Act 1961 (WDV)"
           ? 15
+          : nextRule === "Income Tax Act Sec. 32(1)(ii) (Intangible Block)"
+          ? 25
           : computeSuggestedRate(
               preset.defaultMethod,
               capitalizedCost,
@@ -181,6 +260,7 @@ export function DepreciationWorkspace({
       calculatePeriodDepreciation({
         method,
         rule,
+        assetNature,
         capitalizedCost,
         openingWdv,
         scrapValue,
@@ -195,6 +275,7 @@ export function DepreciationWorkspace({
     [
       method,
       rule,
+      assetNature,
       capitalizedCost,
       openingWdv,
       scrapValue,
@@ -253,12 +334,14 @@ export function DepreciationWorkspace({
   }
 
   function openEditModal(row: RecordRow) {
+    const rowNature = getRowNature(row);
     setEditingRow(row);
+    setAssetNature(rowNature);
     setSelectedAssetTag(String(row.asset_tag ?? ""));
     setAssetName(String(row.asset_name ?? ""));
     setRule(
       (row.depreciation_rule as DepreciationRule) ||
-        "Companies Act 2013 (Schedule II)"
+        getDefaultRuleForNature(rowNature)
     );
     setMethod((row.method as DepreciationMethod) || "WDV");
     setFiscalYear(String(row.fiscal_year ?? "FY 2026-27"));
@@ -283,12 +366,15 @@ export function DepreciationWorkspace({
     if (!selectedAssetTag) return;
     setSaving(true);
     try {
+      const txnPrefix = assetNature === "Intangible" ? "AMT" : "DEP";
       const payload = {
         depreciation_no:
           editingRow?.depreciation_no ??
-          `DEP-2627-${String(depRows.length + 101)}`,
+          `${txnPrefix}-2627-${String(depRows.length + 101)}`,
         asset_tag: selectedAssetTag,
         asset_name: assetName,
+        asset_nature: assetNature,
+        charge_type: chargeType,
         depreciation_rule: rule,
         fiscal_year: fiscalYear,
         period_month: periodMonth,
@@ -319,7 +405,7 @@ export function DepreciationWorkspace({
       if (res.ok) {
         setModalOpen(false);
         setNotice(
-          `Saved ${method} depreciation for ${selectedAssetTag} (${formatINR(
+          `Saved ${method} ${chargeType.toLowerCase()} (${assetNature}) for ${selectedAssetTag} (${formatINR(
             calcResult.periodDepreciation
           )}).`
         );
@@ -335,17 +421,20 @@ export function DepreciationWorkspace({
     if (!selectedAssetTag || liveSchedule.length === 0) return;
     setSaving(true);
     try {
+      const schPrefix = assetNature === "Intangible" ? "AMS" : "DSC";
       for (const item of liveSchedule.slice(0, 4)) {
         await fetch("/api/modules/DepreciationSchedule", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            schedule_no: `DSC-${selectedAssetTag.slice(-3)}-${item.fiscalYear.slice(
+            schedule_no: `${schPrefix}-${selectedAssetTag.slice(-3)}-${item.fiscalYear.slice(
               3,
               7
             )}-${Math.floor(10 + Math.random() * 89)}`,
             asset_tag: selectedAssetTag,
             asset_name: assetName,
+            asset_nature: assetNature,
+            charge_type: chargeType,
             fiscal_year: item.fiscalYear,
             method: item.method,
             rate_percent: item.ratePercent,
@@ -359,7 +448,7 @@ export function DepreciationWorkspace({
         });
       }
       setNotice(
-        `Generated multi-year ${method} schedule for ${selectedAssetTag}.`
+        `Generated multi-year ${method} ${chargeType.toLowerCase()} schedule for ${selectedAssetTag}.`
       );
       setTimeout(() => setNotice(""), 4000);
       await loadAll();
@@ -393,6 +482,9 @@ export function DepreciationWorkspace({
       ) {
         return false;
       }
+      if (natureFilter !== "All" && getRowNature(r) !== natureFilter) {
+        return false;
+      }
       if (methodFilter !== "All" && String(r.method) !== methodFilter) {
         return false;
       }
@@ -403,7 +495,7 @@ export function DepreciationWorkspace({
           .includes(q)
       );
     });
-  }, [depRows, assetTagFilter, methodFilter, search]);
+  }, [depRows, assetTagFilter, natureFilter, methodFilter, search]);
 
   const filteredScheduleRows = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -414,6 +506,9 @@ export function DepreciationWorkspace({
       ) {
         return false;
       }
+      if (natureFilter !== "All" && getRowNature(r) !== natureFilter) {
+        return false;
+      }
       if (!q) return true;
       return Object.values(r).some((v) =>
         String(v ?? "")
@@ -421,7 +516,7 @@ export function DepreciationWorkspace({
           .includes(q)
       );
     });
-  }, [scheduleRows, assetTagFilter, search]);
+  }, [scheduleRows, assetTagFilter, natureFilter, search]);
 
   // Report Aggregations
   const reportStats = useMemo(() => {
@@ -431,6 +526,18 @@ export function DepreciationWorkspace({
     );
     const totalBookVal = assets.reduce(
       (s, a) => s + Number(a.current_book_value_inr || 0),
+      0
+    );
+    const tangibleRows = depRows.filter((d) => getRowNature(d) === "Tangible");
+    const intangibleRows = depRows.filter(
+      (d) => getRowNature(d) === "Intangible"
+    );
+    const totalTangibleDep = tangibleRows.reduce(
+      (s, d) => s + Number(d.depreciation_amount_inr || 0),
+      0
+    );
+    const totalIntangibleAmort = intangibleRows.reduce(
+      (s, d) => s + Number(d.depreciation_amount_inr || 0),
       0
     );
     const totalPostedDep = depRows.reduce(
@@ -449,6 +556,27 @@ export function DepreciationWorkspace({
       (s, d) => s + Number(d.closing_wdv_inr || 0),
       0
     );
+
+    const byNature = (["Tangible", "Intangible"] as const).map((n) => {
+      const subset = n === "Tangible" ? tangibleRows : intangibleRows;
+      return {
+        nature: n,
+        chargeLabel: getChargeTypeForNature(n),
+        count: subset.length,
+        chargeTotal: subset.reduce(
+          (s, d) => s + Number(d.depreciation_amount_inr || 0),
+          0
+        ),
+        closingTotal: subset.reduce(
+          (s, d) => s + Number(d.closing_wdv_inr || 0),
+          0
+        ),
+        scrapTotal: subset.reduce(
+          (s, d) => s + Number(d.scrap_value_inr || 0),
+          0
+        ),
+      };
+    });
 
     const byMethod = (["SLM", "WDV", "Unit of Production"] as const).map(
       (m) => {
@@ -476,9 +604,12 @@ export function DepreciationWorkspace({
       totalCapCost,
       totalBookVal,
       totalPostedDep,
+      totalTangibleDep,
+      totalIntangibleAmort,
       totalScrap,
       totalSales,
       projectedGainLoss: totalSales - totalClosingWdv,
+      byNature,
       byMethod,
     };
   }, [assets, depRows]);
@@ -488,6 +619,8 @@ export function DepreciationWorkspace({
       "depreciation_no",
       "asset_tag",
       "asset_name",
+      "asset_nature",
+      "charge_type",
       "depreciation_rule",
       "method",
       "fiscal_year",
@@ -503,7 +636,15 @@ export function DepreciationWorkspace({
       headers.join(","),
       ...filteredDepRows.map((r) =>
         headers
-          .map((h) => `"${String(r[h] ?? "").replace(/"/g, '""')}"`)
+          .map((h) => {
+            const val =
+              h === "asset_nature"
+                ? r.asset_nature ?? getRowNature(r)
+                : h === "charge_type"
+                ? r.charge_type ?? getChargeTypeForNature(getRowNature(r))
+                : r[h];
+            return `"${String(val ?? "").replace(/"/g, '""')}"`;
+          })
           .join(",")
       ),
     ];
@@ -513,7 +654,7 @@ export function DepreciationWorkspace({
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `Asset_Depreciation_Report_${fiscalYear}.csv`;
+    a.download = `Depreciation_Amortisation_Report_${fiscalYear}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -535,16 +676,21 @@ export function DepreciationWorkspace({
                 <h1 className="text-xl font-bold text-slate-900 dark:text-white">
                   {activeModuleId === "DepreciationSchedule"
                     ? t.modules.DepreciationSchedule?.name ??
-                      "Depreciation Schedule"
-                    : t.modules.AssetDepreciation?.name ?? "Asset Depreciation"}
+                      "Dep. & Amort. Schedule"
+                    : t.modules.AssetDepreciation?.name ??
+                      "Depreciation & Amortisation"}
                 </h1>
                 <span className="rounded-full bg-orange-100 px-2.5 py-0.5 text-[11px] font-semibold text-orange-800 dark:bg-orange-950/60 dark:text-orange-300">
                   SLM • WDV • Unit of Production
                 </span>
+                <span className="rounded-full bg-purple-100 px-2.5 py-0.5 text-[11px] font-semibold text-purple-800 dark:bg-purple-950/60 dark:text-purple-300">
+                  Tangible &amp; Intangible (Ind AS 38)
+                </span>
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Depreciation Rules, Calculation Engine, Multi-Year Schedule,
-                Reports &amp; Sales / Scrap Valuation
+                Combined Tangible Depreciation (Companies Act / Income Tax)
+                &amp; Intangible Amortisation (Ind AS 38 / AS 26) — Calculation
+                Engine, Schedule &amp; Valuation Reports
               </p>
             </div>
           </div>
@@ -574,7 +720,7 @@ export function DepreciationWorkspace({
               className="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:opacity-90 cursor-pointer"
             >
               <Plus className="h-3.5 w-3.5" />
-              <span>Create Depreciation</span>
+              <span>New Dep. / Amort.</span>
             </button>
           </div>
         </div>
@@ -585,7 +731,7 @@ export function DepreciationWorkspace({
             [
               {
                 id: "transactions",
-                label: "Depreciation Transactions",
+                label: "Dep. & Amort. Ledger",
                 icon: FileSpreadsheet,
               },
               {
@@ -595,10 +741,14 @@ export function DepreciationWorkspace({
               },
               {
                 id: "schedule",
-                label: "Depreciation Schedule",
+                label: "Dep. & Amort. Schedule",
                 icon: CalendarClock,
               },
-              { id: "reports", label: "Depreciation Reports", icon: BarChart3 },
+              {
+                id: "reports",
+                label: "Dep. & Amort. Reports",
+                icon: BarChart3,
+              },
             ] as const
           ).map((item) => {
             const Icon = item.icon;
@@ -657,6 +807,33 @@ export function DepreciationWorkspace({
                 <option value="WDV">WDV</option>
                 <option value="Unit of Production">Unit of Production</option>
               </select>
+              <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 dark:border-slate-700 dark:bg-slate-800">
+                {(
+                  [
+                    { id: "All", label: "All" },
+                    { id: "Tangible", label: "Tangible (Dep.)" },
+                    { id: "Intangible", label: "Intangible (Amort.)" },
+                  ] as const
+                ).map((nf) => (
+                  <button
+                    key={nf.id}
+                    type="button"
+                    onClick={() => setNatureFilter(nf.id)}
+                    style={
+                      natureFilter === nf.id
+                        ? { background: activeTheme.background }
+                        : undefined
+                    }
+                    className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer ${
+                      natureFilter === nf.id
+                        ? "text-white shadow-xs"
+                        : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
+                    }`}
+                  >
+                    {nf.label}
+                  </button>
+                ))}
+              </div>
             </div>
             <div className="text-xs text-slate-500 dark:text-slate-400">
               Showing <strong>{filteredDepRows.length}</strong> of{" "}
@@ -670,12 +847,13 @@ export function DepreciationWorkspace({
                 <tr className="border-b border-slate-200 bg-slate-50/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-400">
                   <th className="px-4 py-3">Txn No.</th>
                   <th className="px-4 py-3">Asset Item</th>
+                  <th className="px-4 py-3">Nature / Charge</th>
                   <th className="px-4 py-3">Rule / Method</th>
                   <th className="px-4 py-3">Period</th>
-                  <th className="px-4 py-3">Opening WDV</th>
-                  <th className="px-4 py-3">Depreciation</th>
-                  <th className="px-4 py-3">Closing WDV</th>
-                  <th className="px-4 py-3">Scrap Value</th>
+                  <th className="px-4 py-3">Opening Value</th>
+                  <th className="px-4 py-3">Dep. / Amort.</th>
+                  <th className="px-4 py-3">Closing Value</th>
+                  <th className="px-4 py-3">Residual / Scrap</th>
                   <th className="px-4 py-3">Est. Sales Value</th>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3 text-right">Actions</th>
@@ -684,18 +862,22 @@ export function DepreciationWorkspace({
               <tbody className="divide-y divide-slate-100 text-xs dark:divide-slate-800">
                 {loading ? (
                   <tr>
-                    <td colSpan={11} className="px-4 py-8 text-center text-slate-400">
-                      Loading depreciation records...
+                    <td colSpan={12} className="px-4 py-8 text-center text-slate-400">
+                      Loading depreciation &amp; amortisation records...
                     </td>
                   </tr>
                 ) : filteredDepRows.length === 0 ? (
                   <tr>
-                    <td colSpan={11} className="px-4 py-8 text-center text-slate-400">
-                      No depreciation records match your filter.
+                    <td colSpan={12} className="px-4 py-8 text-center text-slate-400">
+                      No depreciation or amortisation records match your filter.
                     </td>
                   </tr>
                 ) : (
-                  filteredDepRows.map((r) => (
+                  filteredDepRows.map((r) => {
+                    const rowNature = getRowNature(r);
+                    const rowCharge =
+                      String(r.charge_type || getChargeTypeForNature(rowNature));
+                    return (
                     <tr
                       key={String(r.id)}
                       className="hover:bg-slate-50/80 dark:hover:bg-slate-800/50"
@@ -710,6 +892,17 @@ export function DepreciationWorkspace({
                         <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate max-w-[200px]">
                           {String(r.asset_name)}
                         </div>
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <span
+                          className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                            rowNature === "Intangible"
+                              ? "bg-purple-100 text-purple-800 dark:bg-purple-950/70 dark:text-purple-300"
+                              : "bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300"
+                          }`}
+                        >
+                          {rowNature} • {rowCharge}
+                        </span>
                       </td>
                       <td className="px-4 py-3">
                         <span className="inline-flex rounded-md bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-700 dark:bg-sky-950/60 dark:text-sky-300">
@@ -766,7 +959,8 @@ export function DepreciationWorkspace({
                         </div>
                       </td>
                     </tr>
-                  ))
+                    );
+                  })
                 )}
               </tbody>
             </table>
@@ -777,41 +971,67 @@ export function DepreciationWorkspace({
       {/* TAB 2: CALCULATION ENGINE & RULES */}
       {tab === "calculator" && (
         <div className="space-y-5">
-          {/* Statutory Rule Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {DEPRECIATION_RULE_PRESETS.map((preset) => {
-              const selected = rule === preset.rule;
+          {/* Statutory Rule Cards — Tangible Depreciation & Intangible Amortisation */}
+          <div className="space-y-3">
+            {(["Tangible", "Intangible"] as const).map((natureGroup) => {
+              const groupPresets = DEPRECIATION_RULE_PRESETS.filter(
+                (p) => p.assetNature === natureGroup
+              );
               return (
-                <button
-                  key={preset.rule}
-                  type="button"
-                  onClick={() => applyRulePreset(preset.rule)}
-                  style={
-                    selected
-                      ? {
-                          borderColor: activeTheme.primary,
-                          backgroundColor: activeTheme.softBg,
-                        }
-                      : undefined
-                  }
-                  className={`text-left rounded-xl border p-4 transition cursor-pointer ${
-                    selected
-                      ? "shadow-sm"
-                      : "border-slate-200 bg-white hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900"
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-slate-900 dark:text-white">
-                      {preset.rule}
-                    </span>
-                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                      {preset.defaultMethod}
-                    </span>
+                <div key={natureGroup} className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                          natureGroup === "Intangible"
+                            ? "bg-purple-100 text-purple-800 dark:bg-purple-950/70 dark:text-purple-300"
+                            : "bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300"
+                        }`}
+                      >
+                        {natureGroup === "Intangible"
+                          ? "Intangible Assets — Amortisation Rules (Ind AS 38 / AS 26 / IT Act)"
+                          : "Tangible Assets — Depreciation Rules (Companies Act / IT Act / Ind AS)"}
+                      </span>
+                    </div>
                   </div>
-                  <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                    {preset.summary}
-                  </p>
-                </button>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    {groupPresets.map((preset) => {
+                      const selected = rule === preset.rule;
+                      return (
+                        <button
+                          key={preset.rule}
+                          type="button"
+                          onClick={() => applyRulePreset(preset.rule)}
+                          style={
+                            selected
+                              ? {
+                                  borderColor: activeTheme.primary,
+                                  backgroundColor: activeTheme.softBg,
+                                }
+                              : undefined
+                          }
+                          className={`text-left rounded-xl border p-4 transition cursor-pointer ${
+                            selected
+                              ? "shadow-sm"
+                              : "border-slate-200 bg-white hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-slate-900 dark:text-white">
+                              {preset.rule}
+                            </span>
+                            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300 shrink-0">
+                              {preset.defaultMethod}
+                            </span>
+                          </div>
+                          <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                            {preset.summary}
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               );
             })}
           </div>
@@ -819,15 +1039,44 @@ export function DepreciationWorkspace({
           {/* Interactive Engine Card */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
             <div className="lg:col-span-7 rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 space-y-4">
-              <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-orange-500" />
-                <span>Depreciation Parameters &amp; Asset Master Picker</span>
-              </h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                  <Sparkles className="h-4 w-4 text-orange-500" />
+                  <span>
+                    {isIntangible
+                      ? "Amortisation Parameters & Intangible Asset Picker"
+                      : "Depreciation Parameters & Asset Master Picker"}
+                  </span>
+                </h2>
+                <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 dark:border-slate-700 dark:bg-slate-800">
+                  {(["Tangible", "Intangible"] as const).map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => applyNatureSwitch(n)}
+                      style={
+                        assetNature === n
+                          ? { background: activeTheme.background }
+                          : undefined
+                      }
+                      className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer ${
+                        assetNature === n
+                          ? "text-white shadow-xs"
+                          : "text-slate-600 hover:text-slate-900 dark:text-slate-300"
+                      }`}
+                    >
+                      {n === "Tangible"
+                        ? "Tangible (Dep.)"
+                        : "Intangible (Amort.)"}
+                    </button>
+                  ))}
+                </div>
+              </div>
 
               {/* Asset Master Picker */}
               <div>
                 <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                  Select Asset Master Item *
+                  Select Asset Master Item * (auto-detects Tangible vs Intangible)
                 </label>
                 <select
                   value={selectedAssetTag}
@@ -836,7 +1085,8 @@ export function DepreciationWorkspace({
                 >
                   {assets.map((a) => (
                     <option key={String(a.asset_tag)} value={String(a.asset_tag)}>
-                      {String(a.asset_tag)} — {String(a.asset_name)} (Book:{" "}
+                      {String(a.asset_tag)} — {String(a.asset_name)} [
+                      {String(a.asset_type ?? "Tangible")}] (Book:{" "}
                       {formatINR(Number(a.current_book_value_inr || 0))})
                     </option>
                   ))}
@@ -846,7 +1096,7 @@ export function DepreciationWorkspace({
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                    Depreciation Method
+                    {isIntangible ? "Amortisation Method" : "Depreciation Method"}
                   </label>
                   <select
                     value={method}
@@ -1016,7 +1266,7 @@ export function DepreciationWorkspace({
                   style={{ background: activeTheme.background }}
                   className="rounded-lg px-4 py-2 text-xs font-semibold text-white shadow-sm hover:opacity-90 cursor-pointer"
                 >
-                  {saving ? "Posting..." : "Post Depreciation Entry"}
+                  {saving ? "Posting..." : `Post ${chargeType} Entry`}
                 </button>
                 <button
                   type="button"
@@ -1031,14 +1281,25 @@ export function DepreciationWorkspace({
 
             {/* Live Calculation Output Panel */}
             <div className="lg:col-span-5 rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 space-y-4">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                Live Calculation Result
-              </h3>
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Live {chargeType} Result
+                </h3>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                    isIntangible
+                      ? "bg-purple-100 text-purple-800 dark:bg-purple-950/70 dark:text-purple-300"
+                      : "bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300"
+                  }`}
+                >
+                  {assetNature} • {chargeType}
+                </span>
+              </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="rounded-xl bg-rose-50/80 p-3.5 dark:bg-rose-950/40">
                   <div className="text-[11px] font-medium text-rose-700 dark:text-rose-300">
-                    Period Depreciation
+                    Period {chargeType}
                   </div>
                   <div className="mt-1 text-lg font-extrabold text-rose-900 dark:text-white">
                     {formatINR(calcResult.periodDepreciation)}
@@ -1046,7 +1307,7 @@ export function DepreciationWorkspace({
                 </div>
                 <div className="rounded-xl bg-sky-50/80 p-3.5 dark:bg-sky-950/40">
                   <div className="text-[11px] font-medium text-sky-700 dark:text-sky-300">
-                    Closing WDV
+                    Closing Book Value
                   </div>
                   <div className="mt-1 text-lg font-extrabold text-sky-900 dark:text-white">
                     {formatINR(calcResult.closingWdv)}
@@ -1057,7 +1318,9 @@ export function DepreciationWorkspace({
               <div className="space-y-2.5 text-xs pt-2 border-t border-slate-100 dark:border-slate-800">
                 <div className="flex justify-between">
                   <span className="text-slate-500 dark:text-slate-400">
-                    Depreciable Base (Cost − Scrap)
+                    {isIntangible
+                      ? "Amortisable Base (Cost − Residual)"
+                      : "Depreciable Base (Cost − Scrap)"}
                   </span>
                   <span className="font-semibold">
                     {formatINR(calcResult.depreciableBase)}
@@ -1066,7 +1329,7 @@ export function DepreciationWorkspace({
                 <div className="flex justify-between">
                   <span className="text-slate-500 dark:text-slate-400">
                     {method === "Unit of Production"
-                      ? "Depreciation per Unit"
+                      ? `${chargeType} per Unit`
                       : "Effective Annual Rate"}
                   </span>
                   <span className="font-semibold">
@@ -1077,7 +1340,7 @@ export function DepreciationWorkspace({
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-500 dark:text-slate-400">
-                    Accumulated Depreciation
+                    Accumulated {chargeType}
                   </span>
                   <span className="font-semibold">
                     {formatINR(calcResult.accumulatedDep)}
@@ -1126,12 +1389,12 @@ export function DepreciationWorkspace({
             <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
               <div>
                 <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                  Multi-Year Projection ({selectedAssetTag || "Select Asset"} •{" "}
-                  {method})
+                  Multi-Year {chargeType} Projection (
+                  {selectedAssetTag || "Select Asset"} • {assetNature} • {method})
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Includes Opening WDV, Annual Depreciation, Scrap Value &amp;
-                  Estimated Sales Value
+                  Includes Opening Value, Annual {chargeType}, Residual / Scrap
+                  Value &amp; Estimated Sales Value
                 </p>
               </div>
               <button
@@ -1152,11 +1415,11 @@ export function DepreciationWorkspace({
                     <th className="px-4 py-2.5">Fiscal Year</th>
                     <th className="px-4 py-2.5">Method</th>
                     <th className="px-4 py-2.5">Rate %</th>
-                    <th className="px-4 py-2.5">Opening WDV</th>
-                    <th className="px-4 py-2.5">Projected Dep.</th>
-                    <th className="px-4 py-2.5">Accumulated Dep.</th>
-                    <th className="px-4 py-2.5">Closing WDV</th>
-                    <th className="px-4 py-2.5">Scrap Value</th>
+                    <th className="px-4 py-2.5">Opening Value</th>
+                    <th className="px-4 py-2.5">Projected {chargeType}</th>
+                    <th className="px-4 py-2.5">Accumulated</th>
+                    <th className="px-4 py-2.5">Closing Value</th>
+                    <th className="px-4 py-2.5">Residual / Scrap</th>
                     <th className="px-4 py-2.5">Est. Sales Value</th>
                   </tr>
                 </thead>
@@ -1202,17 +1465,22 @@ export function DepreciationWorkspace({
                   <tr className="border-b border-slate-200 bg-slate-50/80 text-[11px] font-semibold uppercase text-slate-500 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-400">
                     <th className="px-4 py-3">Schedule No.</th>
                     <th className="px-4 py-3">Asset</th>
+                    <th className="px-4 py-3">Nature / Charge</th>
                     <th className="px-4 py-3">FY</th>
                     <th className="px-4 py-3">Method</th>
-                    <th className="px-4 py-3">Proj. Dep.</th>
+                    <th className="px-4 py-3">Proj. Charge</th>
                     <th className="px-4 py-3">Proj. Closing</th>
-                    <th className="px-4 py-3">Scrap Value</th>
+                    <th className="px-4 py-3">Residual / Scrap</th>
                     <th className="px-4 py-3">Est. Sales</th>
                     <th className="px-4 py-3 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {filteredScheduleRows.map((s) => (
+                  {filteredScheduleRows.map((s) => {
+                    const rowNature = getRowNature(s);
+                    const rowCharge =
+                      String(s.charge_type || getChargeTypeForNature(rowNature));
+                    return (
                     <tr key={String(s.id)}>
                       <td className="px-4 py-3 font-mono font-semibold text-[#7a1818] dark:text-rose-400">
                         {String(s.schedule_no)}
@@ -1222,6 +1490,17 @@ export function DepreciationWorkspace({
                         <div className="text-[11px] text-slate-500 truncate max-w-[180px]">
                           {String(s.asset_name)}
                         </div>
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <span
+                          className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                            rowNature === "Intangible"
+                              ? "bg-purple-100 text-purple-800 dark:bg-purple-950/70 dark:text-purple-300"
+                              : "bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300"
+                          }`}
+                        >
+                          {rowNature} • {rowCharge}
+                        </span>
                       </td>
                       <td className="px-4 py-3">{String(s.fiscal_year)}</td>
                       <td className="px-4 py-3">{String(s.method)}</td>
@@ -1247,7 +1526,8 @@ export function DepreciationWorkspace({
                         </button>
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -1278,7 +1558,7 @@ export function DepreciationWorkspace({
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-4">
             {[
               {
                 label: "Capitalized Cost",
@@ -1289,19 +1569,23 @@ export function DepreciationWorkspace({
                 val: formatINR(reportStats.totalBookVal),
               },
               {
-                label: "Posted Depreciation",
+                label: "Tangible Depreciation",
+                val: formatINR(reportStats.totalTangibleDep),
+              },
+              {
+                label: "Intangible Amortisation",
+                val: formatINR(reportStats.totalIntangibleAmort),
+              },
+              {
+                label: "Combined Dep. & Amort.",
                 val: formatINR(reportStats.totalPostedDep),
               },
               {
-                label: "Total Scrap Value",
+                label: "Total Scrap / Residual",
                 val: formatINR(reportStats.totalScrap),
               },
               {
-                label: "Total Est. Sales Value",
-                val: formatINR(reportStats.totalSales),
-              },
-              {
-                label: "Projected Gain / Loss",
+                label: "Projected Sale Gain / Loss",
                 val: formatINR(reportStats.projectedGainLoss),
               },
             ].map((kpi) => (
@@ -1319,9 +1603,59 @@ export function DepreciationWorkspace({
             ))}
           </div>
 
+          {/* Breakdown by Asset Nature (Tangible vs Intangible) */}
           <div className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
             <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-4">
-              Depreciation Breakdown by Method (SLM / WDV / Unit of Production)
+              Tangible Depreciation vs. Intangible Amortisation Breakdown
+            </h3>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-50/80 text-[11px] font-semibold uppercase text-slate-500 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-400">
+                    <th className="px-4 py-3">Asset Nature</th>
+                    <th className="px-4 py-3">Charge Type</th>
+                    <th className="px-4 py-3">Entries</th>
+                    <th className="px-4 py-3">Total Period Charge</th>
+                    <th className="px-4 py-3">Total Closing Book Value</th>
+                    <th className="px-4 py-3">Residual / Scrap</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {reportStats.byNature.map((item) => (
+                    <tr key={item.nature}>
+                      <td className="px-4 py-3 font-bold">
+                        <span
+                          className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                            item.nature === "Intangible"
+                              ? "bg-purple-100 text-purple-800 dark:bg-purple-950/70 dark:text-purple-300"
+                              : "bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300"
+                          }`}
+                        >
+                          {item.nature}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 font-semibold">
+                        {item.chargeLabel}
+                      </td>
+                      <td className="px-4 py-3">{item.count}</td>
+                      <td className="px-4 py-3 font-semibold text-rose-700 dark:text-rose-400">
+                        {formatINR(item.chargeTotal)}
+                      </td>
+                      <td className="px-4 py-3 font-semibold">
+                        {formatINR(item.closingTotal)}
+                      </td>
+                      <td className="px-4 py-3">{formatINR(item.scrapTotal)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-4">
+              Combined Depreciation &amp; Amortisation by Method (SLM / WDV /
+              Unit of Production)
             </h3>
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
@@ -1363,12 +1697,12 @@ export function DepreciationWorkspace({
               <div>
                 <h2 className="text-base font-bold text-slate-900 dark:text-white">
                   {editingRow
-                    ? "Edit Depreciation Transaction"
-                    : "Create Depreciation from Asset Master"}
+                    ? `Edit ${chargeType} Transaction`
+                    : `Create ${chargeType} from Asset Master`}
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Pick an Asset Master item and calculate SLM, WDV, or Unit of
-                  Production with Scrap &amp; Sales valuation
+                  Supports Tangible Depreciation (Companies Act / IT Act) &amp;
+                  Intangible Amortisation (Ind AS 38 / AS 26)
                 </p>
               </div>
               <button
@@ -1384,6 +1718,41 @@ export function DepreciationWorkspace({
               onSubmit={handleSaveTransaction}
               className="p-6 space-y-4 max-h-[78vh] overflow-y-auto"
             >
+              {/* Nature Toggle */}
+              <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 dark:border-slate-800 dark:bg-slate-950/60">
+                <div>
+                  <div className="text-[11px] font-bold text-slate-800 dark:text-slate-100">
+                    Asset Nature &amp; Accounting Charge
+                  </div>
+                  <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                    Auto-set when selecting an asset, or switch manually
+                  </div>
+                </div>
+                <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-800">
+                  {(["Tangible", "Intangible"] as const).map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => applyNatureSwitch(n)}
+                      style={
+                        assetNature === n
+                          ? { background: activeTheme.background }
+                          : undefined
+                      }
+                      className={`rounded-md px-3 py-1 text-[11px] font-semibold transition cursor-pointer ${
+                        assetNature === n
+                          ? "text-white shadow-xs"
+                          : "text-slate-600 hover:text-slate-900 dark:text-slate-300"
+                      }`}
+                    >
+                      {n === "Tangible"
+                        ? "Tangible — Depreciation"
+                        : "Intangible — Amortisation"}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               {/* Asset Master Picker */}
               <div>
                 <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
@@ -1398,7 +1767,8 @@ export function DepreciationWorkspace({
                   <option value="">-- Select an Asset Master Item --</option>
                   {assets.map((a) => (
                     <option key={String(a.asset_tag)} value={String(a.asset_tag)}>
-                      {String(a.asset_tag)} — {String(a.asset_name)} (Cost:{" "}
+                      {String(a.asset_tag)} — {String(a.asset_name)} [
+                      {String(a.asset_type ?? "Tangible")}] (Cost:{" "}
                       {formatINR(Number(a.purchase_value_inr || 0))}, Book:{" "}
                       {formatINR(Number(a.current_book_value_inr || 0))})
                     </option>
@@ -1409,7 +1779,7 @@ export function DepreciationWorkspace({
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                    Depreciation Rule
+                    {isIntangible ? "Amortisation Rule" : "Depreciation Rule"}
                   </label>
                   <select
                     value={rule}
@@ -1418,11 +1788,24 @@ export function DepreciationWorkspace({
                     }
                     className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                   >
-                    {DEPRECIATION_RULE_PRESETS.map((p) => (
-                      <option key={p.rule} value={p.rule}>
-                        {p.rule}
-                      </option>
-                    ))}
+                    <optgroup label="Tangible Assets — Depreciation">
+                      {DEPRECIATION_RULE_PRESETS.filter(
+                        (p) => p.assetNature === "Tangible"
+                      ).map((p) => (
+                        <option key={p.rule} value={p.rule}>
+                          {p.rule}
+                        </option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="Intangible Assets — Amortisation">
+                      {DEPRECIATION_RULE_PRESETS.filter(
+                        (p) => p.assetNature === "Intangible"
+                      ).map((p) => (
+                        <option key={p.rule} value={p.rule}>
+                          {p.rule}
+                        </option>
+                      ))}
+                    </optgroup>
                   </select>
                 </div>
 
@@ -1606,13 +1989,15 @@ export function DepreciationWorkspace({
               {/* Live Preview Box */}
               <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/60 flex flex-wrap items-center justify-between gap-4 text-xs">
                 <div>
-                  <span className="text-slate-500">Calculated Depreciation:</span>{" "}
+                  <span className="text-slate-500">
+                    Calculated {chargeType}:
+                  </span>{" "}
                   <strong className="text-rose-700 dark:text-rose-400">
                     {formatINR(calcResult.periodDepreciation)}
                   </strong>
                 </div>
                 <div>
-                  <span className="text-slate-500">Closing WDV:</span>{" "}
+                  <span className="text-slate-500">Closing Book Value:</span>{" "}
                   <strong>{formatINR(calcResult.closingWdv)}</strong>
                 </div>
                 <div>
@@ -1643,7 +2028,7 @@ export function DepreciationWorkspace({
                   style={{ background: activeTheme.background }}
                   className="rounded-lg px-5 py-2 text-xs font-semibold text-white hover:opacity-90 cursor-pointer"
                 >
-                  {saving ? "Saving..." : "Save Depreciation"}
+                  {saving ? "Saving..." : `Save ${chargeType}`}
                 </button>
               </div>
             </form>

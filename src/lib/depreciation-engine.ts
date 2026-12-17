@@ -1,9 +1,16 @@
+export type AssetNature = "Tangible" | "Intangible";
+
+export type ChargeType = "Depreciation" | "Amortisation";
+
 export type DepreciationMethod = "SLM" | "WDV" | "Unit of Production";
 
 export type DepreciationRule =
   | "Companies Act 2013 (Schedule II)"
   | "Income Tax Act 1961 (WDV)"
-  | "Ind AS / IFRS";
+  | "Ind AS / IFRS"
+  | "Ind AS 38 / AS 26 (Intangible Amortisation)"
+  | "Income Tax Act Sec. 32(1)(ii) (Intangible Block)"
+  | "Ind AS 38 — Usage / Revenue-Based Amortisation";
 
 export type DepreciationFrequency = "Monthly" | "Quarterly" | "Annually";
 
@@ -12,9 +19,30 @@ export type DepreciationConvention =
   | "Full Month"
   | "Half-Year (180 Days)";
 
+export function getChargeTypeForNature(nature: AssetNature): ChargeType {
+  return nature === "Intangible" ? "Amortisation" : "Depreciation";
+}
+
+export function getDefaultRuleForNature(nature: AssetNature): DepreciationRule {
+  return nature === "Intangible"
+    ? "Ind AS 38 / AS 26 (Intangible Amortisation)"
+    : "Companies Act 2013 (Schedule II)";
+}
+
+export function isIntangibleRule(rule: string): boolean {
+  return (
+    rule.includes("Ind AS 38") ||
+    rule.includes("AS 26") ||
+    rule.includes("Sec. 32(1)(ii)") ||
+    rule.toLowerCase().includes("intangible") ||
+    rule.toLowerCase().includes("amortisation")
+  );
+}
+
 export interface DepreciationCalcInput {
   method: DepreciationMethod;
   rule: DepreciationRule;
+  assetNature?: AssetNature;
   capitalizedCost: number;
   openingWdv: number;
   scrapValue: number;
@@ -53,6 +81,8 @@ export interface ScheduleProjectionRow {
 
 export const DEPRECIATION_RULE_PRESETS: {
   rule: DepreciationRule;
+  assetNature: AssetNature;
+  chargeType: ChargeType;
   defaultMethod: DepreciationMethod;
   defaultConvention: DepreciationConvention;
   residualPercent: number;
@@ -60,27 +90,63 @@ export const DEPRECIATION_RULE_PRESETS: {
 }[] = [
   {
     rule: "Companies Act 2013 (Schedule II)",
+    assetNature: "Tangible",
+    chargeType: "Depreciation",
     defaultMethod: "WDV",
     defaultConvention: "Pro-Rata Daily",
     residualPercent: 5,
     summary:
-      "5% maximum residual/scrap value floor; useful-life based SLM or WDV rates for statutory books.",
+      "Tangible: 5% maximum residual/scrap value floor; useful-life based SLM or WDV rates for statutory books.",
   },
   {
     rule: "Income Tax Act 1961 (WDV)",
+    assetNature: "Tangible",
+    chargeType: "Depreciation",
     defaultMethod: "WDV",
     defaultConvention: "Half-Year (180 Days)",
     residualPercent: 0,
     summary:
-      "Block-of-assets WDV (15% Plant & Machinery, 40% IT/Computers) with 180-day half-year put-to-use rule.",
+      "Tangible: Block-of-assets WDV (15% Plant & Machinery, 40% IT/Computers) with 180-day half-year put-to-use rule.",
   },
   {
     rule: "Ind AS / IFRS",
+    assetNature: "Tangible",
+    chargeType: "Depreciation",
     defaultMethod: "Unit of Production",
     defaultConvention: "Full Month",
     residualPercent: 5,
     summary:
-      "Component & economic consumption accounting supporting SLM, WDV, and Unit of Production.",
+      "Tangible: Component & economic consumption accounting supporting SLM, WDV, and Unit of Production.",
+  },
+  {
+    rule: "Ind AS 38 / AS 26 (Intangible Amortisation)",
+    assetNature: "Intangible",
+    chargeType: "Amortisation",
+    defaultMethod: "SLM",
+    defaultConvention: "Pro-Rata Daily",
+    residualPercent: 0,
+    summary:
+      "Intangible: Systematic Straight-Line amortisation over finite useful life (typically 3–10 yrs) with 0% residual value unless committed third-party buyout.",
+  },
+  {
+    rule: "Income Tax Act Sec. 32(1)(ii) (Intangible Block)",
+    assetNature: "Intangible",
+    chargeType: "Amortisation",
+    defaultMethod: "WDV",
+    defaultConvention: "Half-Year (180 Days)",
+    residualPercent: 0,
+    summary:
+      "Intangible: 25% flat WDV tax block for know-how, patents, copyrights, trademarks, licenses & commercial rights.",
+  },
+  {
+    rule: "Ind AS 38 — Usage / Revenue-Based Amortisation",
+    assetNature: "Intangible",
+    chargeType: "Amortisation",
+    defaultMethod: "Unit of Production",
+    defaultConvention: "Full Month",
+    residualPercent: 0,
+    summary:
+      "Intangible: Pattern-of-consumption / seat-hour or output-based amortisation for licensed IP, CAD/PLM & production tooling IP.",
   },
 ];
 

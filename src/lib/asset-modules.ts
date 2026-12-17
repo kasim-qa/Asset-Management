@@ -71,7 +71,7 @@ export const ASSET_MASTER_SECTIONS: EnterpriseSection[] = [
       { key: "asset_code", label: "Asset Code", type: "text", required: true, placeholder: "AM-2026-001" },
       { key: "asset_name", label: "Asset Name", type: "text", required: true, placeholder: "CNC Vertical Machining Center" },
       { key: "asset_description", label: "Asset Description", type: "text", placeholder: "5-axis heavy-duty precision CNC machine" },
-      { key: "asset_type", label: "Asset Type", type: "select", options: ["Tangible Fixed Asset", "Plant & Machinery", "Utility Equipment", "IT Hardware", "Material Handling"] },
+      { key: "asset_type", label: "Asset Type", type: "select", options: ["Tangible — Plant & Machinery", "Tangible — Utility Equipment", "Tangible — IT Hardware", "Tangible — Material Handling", "Intangible — Software & Licenses", "Intangible — Patents & IP", "Intangible — Technical Know-How"] },
       { key: "category_code", label: "Asset Category", type: "text", required: true, placeholder: "CAT-MCH" },
       { key: "subcategory", label: "Subcategory", type: "text", placeholder: "Vertical Machining Center" },
       { key: "asset_tag", label: "Asset Tag", type: "text", required: true, placeholder: "AST-PUN-001" },
@@ -348,7 +348,7 @@ export const ASSET_MODULES: AssetModuleConfig[] = [
       { key: "asset_code", label: "Asset Code", type: "text", required: true, placeholder: "AM-2026-001", showInTable: true },
       { key: "asset_tag", label: "Asset Tag", type: "text", required: true, placeholder: "AST-PUN-001", showInTable: true },
       { key: "asset_name", label: "Asset Name", type: "text", required: true, placeholder: "CNC Vertical Machining Center", showInTable: true },
-      { key: "asset_type", label: "Asset Type", type: "select", options: ["Tangible Fixed Asset", "Plant & Machinery", "Utility Equipment", "IT Hardware", "Material Handling"] },
+      { key: "asset_type", label: "Asset Type", type: "select", options: ["Tangible — Plant & Machinery", "Tangible — Utility Equipment", "Tangible — IT Hardware", "Tangible — Material Handling", "Intangible — Software & Licenses", "Intangible — Patents & IP", "Intangible — Technical Know-How"] },
       { key: "category_code", label: "Category", type: "text", required: true, placeholder: "CAT-MCH", showInTable: true },
       { key: "location_code", label: "Location", type: "text", required: true, placeholder: "LOC-PUN-01", showInTable: true },
       { key: "serial_number", label: "Serial No.", type: "text", placeholder: "SN-2026-8841" },
@@ -362,7 +362,7 @@ export const ASSET_MODULES: AssetModuleConfig[] = [
   },
   {
     id: "AssetCategory",
-    purpose: "Asset classification",
+    purpose: "Tangible & intangible asset classification",
     group: "Core Registry",
     iconName: "Tags",
     tintBg: "bg-amber-100",
@@ -370,17 +370,22 @@ export const ASSET_MODULES: AssetModuleConfig[] = [
     accentHex: "#b45309",
     metricMode: "count",
     metricLabel: "Categories",
-    subLabel: "HSN & Companies Act classes",
+    subLabel: "Depreciation & amortisation classes",
     codePrefix: "CAT",
     codeField: "category_code",
     fields: [
       { key: "category_code", label: "Category Code", type: "text", required: true, placeholder: "CAT-MCH", showInTable: true },
       { key: "category_name", label: "Category Name", type: "text", required: true, placeholder: "Plant & Heavy Machinery", showInTable: true },
-      { key: "hsn_sac_code", label: "HSN / SAC Code", type: "text", required: true, placeholder: "8457", showInTable: true },
-      { key: "depreciation_method", label: "Dep. Method", type: "select", options: ["SLM", "WDV"], required: true, showInTable: true },
+      { key: "asset_nature", label: "Asset Nature", type: "select", options: ["Tangible", "Intangible"], required: true, showInTable: true },
+      { key: "charge_type", label: "Charge Type", type: "select", options: ["Depreciation", "Amortisation"], required: true, showInTable: true },
+      { key: "hsn_sac_code", label: "HSN / SAC Code", type: "text", required: true, placeholder: "8457 / 997331", showInTable: true },
+      { key: "depreciation_method", label: "Method", type: "select", options: ["SLM", "WDV", "Unit of Production"], required: true, showInTable: true },
+      { key: "accounting_standard", label: "Rule / Standard", type: "text", placeholder: "Ind AS 16 / Ind AS 38" },
       { key: "companies_act_rate", label: "Companies Act %", type: "number", required: true, showInTable: true },
       { key: "income_tax_rate", label: "IT Act Rate %", type: "number", required: true, showInTable: true },
       { key: "useful_life_years", label: "Useful Life (Yrs)", type: "number", required: true },
+      { key: "residual_scrap_percent", label: "Residual / Scrap %", type: "number" },
+      { key: "gl_account_hint", label: "Default GL Account", type: "text", placeholder: "GL-14100 / GL-15100" },
       { key: "status", label: "Status", type: "select", options: ["Active", "Inactive"], required: true, showInTable: true },
     ],
   },
@@ -582,7 +587,7 @@ export const ASSET_MODULES: AssetModuleConfig[] = [
   },
   {
     id: "AssetDepreciation",
-    purpose: "Depreciation transactions",
+    purpose: "Depreciation & amortisation transactions",
     group: "Lifecycle & Finance",
     iconName: "TrendingDown",
     tintBg: "bg-orange-100",
@@ -590,8 +595,8 @@ export const ASSET_MODULES: AssetModuleConfig[] = [
     accentHex: "#c2410c",
     metricMode: "currency",
     metricField: "depreciation_amount_inr",
-    metricLabel: "Posted Depreciation",
-    subLabel: "FY 2026-27 posted entries",
+    metricLabel: "Posted Dep. & Amort.",
+    subLabel: "Tangible dep. & intangible amort.",
     codePrefix: "DEP",
     codeField: "depreciation_no",
     fields: [
@@ -616,7 +621,7 @@ export const ASSET_MODULES: AssetModuleConfig[] = [
   },
   {
     id: "DepreciationSchedule",
-    purpose: "Future depreciation schedule",
+    purpose: "Future depreciation & amortisation schedule",
     group: "Lifecycle & Finance",
     iconName: "CalendarClock",
     tintBg: "bg-purple-100",
@@ -624,8 +629,8 @@ export const ASSET_MODULES: AssetModuleConfig[] = [
     accentHex: "#7e22ce",
     metricMode: "currency",
     metricField: "projected_depreciation_inr",
-    metricLabel: "Projected Dep.",
-    subLabel: "Upcoming FY forecasts",
+    metricLabel: "Projected Dep. & Amort.",
+    subLabel: "Tangible & intangible FY forecasts",
     codePrefix: "DSC",
     codeField: "schedule_no",
     fields: [
@@ -886,6 +891,8 @@ export function getModuleById(id: string): AssetModuleConfig | undefined {
 }
 
 export function getModuleDisplayName(id: string): string {
+  if (id === "AssetDepreciation") return "Depreciation & Amortisation";
+  if (id === "DepreciationSchedule") return "Dep. & Amort. Schedule";
   return id.replace(/([a-z])([A-Z])/g, "$1 $2");
 }
 

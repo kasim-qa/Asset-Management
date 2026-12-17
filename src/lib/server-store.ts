@@ -27,6 +27,7 @@ function readLocalStore(): Record<string, RecordRow[]> {
     // Backfill newly added fields onto existing seeded IDs
     for (const tbl of [
       "AssetMaster",
+      "AssetCategory",
       "AssetDepreciation",
       "DepreciationSchedule",
       "AssetAcquisition",
@@ -40,6 +41,18 @@ function readLocalStore(): Record<string, RecordRow[]> {
           if (!seedMatch) return row;
           return { ...seedMatch, ...row };
         });
+      }
+    }
+    // Also append new seeded rows (like Intangible categories/assets) if missing by id
+    for (const tbl of ["AssetCategory", "AssetMaster", "AssetDepreciation", "DepreciationSchedule"]) {
+      if (Array.isArray(parsed[tbl]) && Array.isArray(INITIAL_SEED_DATA[tbl])) {
+        const existingIds = new Set(parsed[tbl].map((r) => String(r.id)));
+        for (const seedRow of INITIAL_SEED_DATA[tbl]) {
+          if (!existingIds.has(String(seedRow.id))) {
+            parsed[tbl].push(structuredClone(seedRow));
+            updated = true;
+          }
+        }
       }
     }
     if (updated) {

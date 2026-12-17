@@ -18,6 +18,7 @@ import { ErpShell } from "@/components/ErpShell";
 import { ModuleIcon } from "@/components/ModuleIcon";
 import { AssetMasterEnterpriseModal } from "@/components/AssetMasterEnterpriseModal";
 import { AcquisitionWorkspace } from "@/components/AcquisitionWorkspace";
+import { CategoryWorkspace } from "@/components/CategoryWorkspace";
 import { DepreciationWorkspace } from "@/components/DepreciationWorkspace";
 import { DisposalWorkspace } from "@/components/DisposalWorkspace";
 import { buildAutoFillFromAsset360 } from "@/lib/asset-autofill";
@@ -155,6 +156,10 @@ export default function ModuleDocumentPage() {
       )
     );
   }, [rows, search, assetTagFilter]);
+
+  if (mod && mod.id === "AssetCategory") {
+    return <CategoryWorkspace />;
+  }
 
   if (mod && mod.id === "AssetDisposal") {
     return <DisposalWorkspace />;
