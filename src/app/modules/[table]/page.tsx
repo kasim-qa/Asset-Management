@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
@@ -23,6 +23,7 @@ import { DepreciationWorkspace } from "@/components/DepreciationWorkspace";
 import { DisposalWorkspace } from "@/components/DisposalWorkspace";
 import { EmployeeWorkspace } from "@/components/EmployeeWorkspace";
 import { buildAutoFillFromAsset360 } from "@/lib/asset-autofill";
+import { useAiNewTrigger } from "@/lib/use-ai-new-trigger";
 import { useTheme } from "@/components/ThemeProvider";
 import { getTranslations } from "@/lib/i18n";
 import {
@@ -113,6 +114,9 @@ export default function ModuleDocumentPage() {
     "create" | "edit" | "view"
   >("view");
   const [enterpriseRow, setEnterpriseRow] = useState<RecordRow | null>(null);
+  const openCreateTriggerRef = useRef<() => void>(() => {});
+
+  useAiNewTrigger(mod?.id ?? "", () => openCreateTriggerRef.current());
 
   const loadRecords = useCallback(async () => {
     if (!mod) return;
@@ -303,6 +307,8 @@ export default function ModuleDocumentPage() {
       void applyRelatedAssetDetails(assetTagFilter);
     }
   }
+
+  openCreateTriggerRef.current = openCreateModal;
 
   function openEditModal(row: RecordRow) {
     if (!mod) return;

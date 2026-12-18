@@ -362,32 +362,103 @@ export function resolveModuleFromText(text: string): { id: string; label: string
 
 export function resolveNavigationCommand(
   text: string
-): { href: string; label: string } | null {
+): { href: string; label: string; isNew?: boolean; moduleId?: string } | null {
   const q = text.toLowerCase().trim();
   const isNavVerb =
-    /\b(open|go to|navigate to|navigate|launch|switch to|take me to|show page|visit)\b/.test(
+    /\b(open|go to|navigate to|navigate|launch|switch to|take me to|show page|visit|create new|add new)\b/.test(
       q
     );
   if (!isNavVerb) return null;
 
-  if (q.includes("setting")) {
-    return { href: "/settings", label: "Settings" };
-  }
-  if (q.includes("profile")) {
-    return { href: "/profile", label: "Profile" };
-  }
-  if (q.includes("dashboard") || q.includes("home")) {
-    return { href: "/dashboard", label: "Dashboard" };
+  const isNew =
+    /\b(open new|create new|add new|new)\b/.test(q) &&
+    !q.includes("new conversation") &&
+    !q.includes("new work order");
+
+  if (!isNew) {
+    if (q.includes("setting")) {
+      return { href: "/settings", label: "Settings" };
+    }
+    if (q.includes("profile")) {
+      return { href: "/profile", label: "Profile" };
+    }
+    if (q.includes("dashboard") || q.includes("home")) {
+      return { href: "/dashboard", label: "Dashboard" };
+    }
   }
 
   const mod = resolveModuleFromText(q);
   if (!mod) return null;
 
   const tagMatch = text.match(/AST-[A-Z]+-\d+/i);
-  const href = tagMatch
-    ? `/modules/${mod.id}?asset_tag=${encodeURIComponent(tagMatch[0].toUpperCase())}`
-    : `/modules/${mod.id}`;
-  return { href, label: mod.label };
+  const params = new URLSearchParams();
+  if (tagMatch) params.set("asset_tag", tagMatch[0].toUpperCase());
+  if (isNew) params.set("action", "new");
+  const qs = params.toString();
+  const href = qs ? `/modules/${mod.id}?${qs}` : `/modules/${mod.id}`;
+  return {
+    href,
+    label: isNew ? `New ${mod.label}` : mod.label,
+    isNew,
+    moduleId: mod.id,
+  };
+}
+
+export function resolveExportCsvCommand(
+  text: string,
+  currentModuleId?: string
+): { moduleId: string; moduleName: string } | null {
+  const q = text.toLowerCase().trim();
+  const wantsExport =
+    /\b(export|download)\b/.test(q) && /\b(csv|excel|sheet|file)\b/.test(q);
+  if (!wantsExport) return null;
+
+  const explicitMod = resolveModuleFromText(q);
+  const targetId = explicitMod?.id || currentModuleId || "AssetMaster";
+  return {
+    moduleId: targetId,
+    moduleName: getModuleDisplayName(targetId),
+  };
+}
+
+export function buildModuleCsvExport(
+  moduleId: string,
+  dataset: FullErpDataset
+): {
+  moduleId: string;
+  moduleName: string;
+  filename: string;
+  content: string;
+  rowCount: number;
+} {
+  const rows = dataset[moduleId] ?? [];
+  const mod = ASSET_MODULES.find((m) => m.id === moduleId);
+  const headerKeys =
+    rows.length > 0
+      ? Array.from(
+          new Set([
+            ...(mod?.fields.map((f) => f.key) ?? []),
+            ...Object.keys(rows[0]).filter((k) => k !== "id"),
+          ])
+        )
+      : mod?.fields.map((f) => f.key) ?? ["id"];
+
+  const csvLines = [
+    headerKeys.join(","),
+    ...rows.map((r) =>
+      headerKeys
+        .map((h) => `"${String(r[h] ?? "").replace(/"/g, '""')}"`)
+        .join(",")
+    ),
+  ];
+
+  return {
+    moduleId,
+    moduleName: getModuleDisplayName(moduleId),
+    filename: `${moduleId}_export.csv`,
+    content: csvLines.join("\n"),
+    rowCount: rows.length,
+  };
 }
 
 export interface ModuleReportResult {

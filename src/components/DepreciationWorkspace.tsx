@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { ErpShell } from "@/components/ErpShell";
 import { useTheme } from "@/components/ThemeProvider";
+import { useAiNewTrigger } from "@/lib/use-ai-new-trigger";
 import { formatINR } from "@/lib/asset-modules";
 import {
   calculatePeriodDepreciation,
@@ -332,6 +333,8 @@ export function DepreciationWorkspace({
     }
     setModalOpen(true);
   }
+
+  useAiNewTrigger(activeModuleId, openCreateModal);
 
   function openEditModal(row: RecordRow) {
     const rowNature = getRowNature(row);

@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { ErpShell } from "@/components/ErpShell";
 import { useTheme } from "@/components/ThemeProvider";
+import { useAiNewTrigger } from "@/lib/use-ai-new-trigger";
 import { formatINR } from "@/lib/asset-modules";
 import { getTranslations } from "@/lib/i18n";
 import type { RecordRow } from "@/lib/seed-data";
@@ -109,6 +110,8 @@ export function DisposalWorkspace() {
     }
     setModalOpen(true);
   }
+
+  useAiNewTrigger("AssetDisposal", () => openCreate("Sales"));
 
   function openEdit(row: RecordRow) {
     setEditingRow(row);

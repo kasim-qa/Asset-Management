@@ -5,10 +5,12 @@ import {
   getModuleDisplayName,
 } from "@/lib/asset-modules";
 import {
+  buildModuleCsvExport,
   buildModuleSpecificReport,
   extractEntityReferences,
   generateErpDraft,
   loadFullErpDataset,
+  resolveExportCsvCommand,
   resolveModuleFromText,
   resolveNavigationCommand,
   searchAcrossAllErpTables,
@@ -250,33 +252,54 @@ export async function POST(req: NextRequest) {
     let pendingAction: AgentRequestBody["confirmAction"] | undefined;
     let pendingActionLabel = "";
     let navigateTo: string | undefined;
+    let uiAction: { type: "open_new"; moduleId: string } | undefined;
+    let csvDownload:
+      | { filename: string; content: string; rowCount: number; moduleName: string }
+      | undefined;
 
-    // 1. Direct Module / Page Navigation Command ("open asset acquisition", "open employee master", etc.)
+    // 1. Direct Module / "Open New [Module]" Navigation Command
     const wantsOpenPage = resolveNavigationCommand(message);
-    const wantsCreateSomething =
+    const wantsCreateWorkOrder =
       q.includes("work order") && (q.includes("create") || q.includes("raise") || q.includes("log"));
-    if (wantsOpenPage && !wantsCreateSomething && !q.includes("report") && !q.includes("analyse") && !q.includes("analyze")) {
+    if (
+      wantsOpenPage &&
+      !wantsCreateWorkOrder &&
+      !q.includes("report") &&
+      !q.includes("analyse") &&
+      !q.includes("analyze") &&
+      !q.includes("csv")
+    ) {
       navigateTo = wantsOpenPage.href;
+      if (wantsOpenPage.isNew && wantsOpenPage.moduleId) {
+        uiAction = { type: "open_new", moduleId: wantsOpenPage.moduleId };
+      }
       steps.push({
         step: 1,
-        tool: "navigate_to_module",
+        tool: wantsOpenPage.isNew ? "open_new_module_form" : "navigate_to_module",
         input: wantsOpenPage.href,
         status: "completed",
-        summary: `Opened ${wantsOpenPage.label} (${wantsOpenPage.href}).`,
+        summary: wantsOpenPage.isNew
+          ? `Opened ${wantsOpenPage.label} creation form (${wantsOpenPage.href}).`
+          : `Opened ${wantsOpenPage.label} (${wantsOpenPage.href}).`,
       });
       return NextResponse.json({
         engine: "Nexora AI",
-        reply: `Opening **${wantsOpenPage.label}** (\`${wantsOpenPage.href}\`) for you now.`,
+        reply: wantsOpenPage.isNew
+          ? `Opening the **${wantsOpenPage.label}** creation form now.`
+          : `Opening **${wantsOpenPage.label}** (\`${wantsOpenPage.href}\`) for you now.`,
         navigateTo,
+        uiAction,
         steps,
         cards: [],
-        links: [{ label: `Open ${wantsOpenPage.label}`, href: wantsOpenPage.href }],
+        links: [{ label: wantsOpenPage.label, href: wantsOpenPage.href }],
         webSources: [],
-        suggestions: [
-          `Give report for ${wantsOpenPage.label}`,
-          "Open Employee Master",
-          "Open Depreciation & Amortisation",
-        ],
+        suggestions: wantsOpenPage.moduleId
+          ? [
+              `Export CSV in ${getModuleDisplayName(wantsOpenPage.moduleId)}`,
+              `Give report for ${getModuleDisplayName(wantsOpenPage.moduleId)}`,
+              "Open Asset Acquisition",
+            ]
+          : ["Open Asset Master", "Open Asset Acquisition", "Give report for Asset Master"],
       });
     }
 
@@ -292,6 +315,48 @@ export async function POST(req: NextRequest) {
 
     const { matchedAsset, matchedEmployee, matchedCategory, currentModuleId } =
       extractEntityReferences(message, history, currentPath, dataset);
+
+    // 2b. Direct "Export CSV in [Module]" Command
+    const csvCommand = resolveExportCsvCommand(message, currentModuleId);
+    if (csvCommand) {
+      const exported = buildModuleCsvExport(csvCommand.moduleId, dataset);
+      csvDownload = {
+        filename: exported.filename,
+        content: exported.content,
+        rowCount: exported.rowCount,
+        moduleName: exported.moduleName,
+      };
+      steps.push({
+        step: 1,
+        tool: "export_module_csv",
+        input: csvCommand.moduleId,
+        status: "completed",
+        summary: `Generated ${exported.filename} (${exported.rowCount} rows) for ${exported.moduleName}.`,
+      });
+      return NextResponse.json({
+        engine: "Nexora AI",
+        reply: `Exported **${exported.filename}** (${exported.rowCount} record${exported.rowCount === 1 ? "" : "s"} from **${exported.moduleName}**) directly to your downloads.`,
+        csvDownload,
+        steps,
+        cards: [
+          {
+            title: "Direct CSV Export Complete",
+            rows: [
+              { label: "Module", value: exported.moduleName },
+              { label: "File Name", value: exported.filename },
+              { label: "Exported Rows", value: String(exported.rowCount) },
+            ],
+          },
+        ],
+        links: [{ label: `Open ${exported.moduleName}`, href: `/modules/${exported.moduleId}` }],
+        webSources: [],
+        suggestions: [
+          `Give report for ${exported.moduleName}`,
+          `Open new ${exported.moduleName}`,
+          "Export CSV in Asset Disposal",
+        ],
+      });
+    }
 
     // 3. Particular Module / Web Page Report Analysis
     const explicitReportModule = resolveModuleFromText(message);
@@ -714,7 +779,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Portfolio Snapshot fallback
+    // Portfolio Snapshot only when explicitly asked or no real-world / generative match exists
     if (
       !wantsModuleReport &&
       (q.includes("all data") ||
@@ -722,7 +787,7 @@ export async function POST(req: NextRequest) {
         q.includes("full status") ||
         q.includes("portfolio") ||
         (q.includes("summary") && !wantsDraft) ||
-        replyParts.length === 0)
+        (replyParts.length === 0 && webSources.length === 0))
     ) {
       const totalRecordsAcrossAllTables = Object.values(dataset).reduce(
         (s, list) => s + list.length,
@@ -838,6 +903,8 @@ export async function POST(req: NextRequest) {
       engine: engineLabel,
       reply: finalReply,
       navigateTo,
+      uiAction,
+      csvDownload,
       steps,
       cards,
       links: links.slice(0, 4),

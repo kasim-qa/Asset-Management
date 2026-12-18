@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { ErpShell } from "@/components/ErpShell";
 import { useTheme } from "@/components/ThemeProvider";
+import { useAiNewTrigger } from "@/lib/use-ai-new-trigger";
 import { getTranslations } from "@/lib/i18n";
 import type { RecordRow } from "@/lib/seed-data";
 
@@ -176,6 +177,8 @@ export function CategoryWorkspace() {
     handleNatureSwitch(defaultNature);
     setModalOpen(true);
   }
+
+  useAiNewTrigger("AssetCategory", () => openCreate("Tangible"));
 
   function openEdit(row: RecordRow) {
     setEditingRow(row);

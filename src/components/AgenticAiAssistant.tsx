@@ -4,7 +4,6 @@ import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  Bot,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -24,6 +23,22 @@ import {
   Wrench,
   X,
 } from "lucide-react";
+
+function NexoraAiStarsIcon({ className = "h-5 w-5" }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      aria-hidden="true"
+      className={className}
+    >
+      {/* Large 4-point star (bottom-left) matching uploaded reference */}
+      <path d="M10.2 3.2C10.9 8.1 12.1 9.3 17 10C12.1 10.7 10.9 11.9 10.2 16.8C9.5 11.9 8.3 10.7 3.4 10C8.3 9.3 9.5 8.1 10.2 3.2Z" />
+      {/* Smaller 4-point star (top-right) */}
+      <path d="M18.6 2.5C19 4.8 19.6 5.4 21.9 5.8C19.6 6.2 19 6.8 18.6 9.1C18.2 6.8 17.6 6.2 15.3 5.8C17.6 5.4 18.2 4.8 18.6 2.5Z" />
+    </svg>
+  );
+}
 import { getModuleDisplayName } from "@/lib/asset-modules";
 import { useTheme } from "@/components/ThemeProvider";
 
@@ -91,16 +106,17 @@ const WELCOME_MESSAGE: ChatMessage = {
     { label: "Employee Master", href: "/modules/EmployeeMaster" },
   ],
   suggestions: [
+    "Open new Asset Master",
+    "Export CSV in Asset Master",
     "Give report for this module",
-    "Open Asset Acquisition",
-    "Look up Bharat Fritz Werner & check AST-PUN-001",
   ],
 };
 
 const STARTER_PROMPTS = [
+  "Open new Asset Master",
+  "Export CSV in Asset Master",
   "Give report for this module",
   "Open Asset Acquisition",
-  "Open Employee Master",
   "Look up Thermax & check AST-BLR-012",
   "Draft renewal email for expiring insurance & warranty",
 ];
@@ -269,9 +285,35 @@ export function AgenticAiAssistant() {
       };
       setMessages((prev) => [...prev, assistantMsg]);
 
-      // Automatically open requested module/page when commanded
+      // Direct CSV Download Trigger ("Export CSV in Asset master")
+      if (data.csvDownload?.content && data.csvDownload?.filename) {
+        const blob = new Blob([data.csvDownload.content], {
+          type: "text/csv;charset=utf-8;",
+        });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = data.csvDownload.filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      }
+
+      // Automatically open requested module / "Open new [Module]" form
       if (typeof data.navigateTo === "string" && data.navigateTo.startsWith("/")) {
-        router.push(data.navigateTo);
+        const targetPathOnly = data.navigateTo.split("?")[0];
+        if (targetPathOnly === pathname && data.uiAction?.type === "open_new") {
+          window.dispatchEvent(
+            new CustomEvent("nexora-ai-action", { detail: data.uiAction })
+          );
+        } else {
+          router.push(data.navigateTo);
+        }
+      } else if (data.uiAction) {
+        window.dispatchEvent(
+          new CustomEvent("nexora-ai-action", { detail: data.uiAction })
+        );
       }
     } catch {
       setMessages((prev) => [
@@ -332,7 +374,7 @@ export function AgenticAiAssistant() {
 
   return (
     <>
-      {/* Floating Bot Button */}
+      {/* Floating 2-Star AI Launcher Button */}
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
@@ -341,7 +383,7 @@ export function AgenticAiAssistant() {
         style={{ background: activeTheme.background }}
         className="nx-bot-float fixed bottom-5 right-5 z-40 flex h-14 w-14 items-center justify-center rounded-full text-white ring-2 ring-white/70 dark:ring-slate-800 hover:scale-105 transition cursor-pointer"
       >
-        <Bot className="h-6 w-6" />
+        <NexoraAiStarsIcon className="h-7 w-7" />
         <span className="absolute -top-0.5 -right-0.5 h-3.5 w-3.5 rounded-full bg-emerald-400 ring-2 ring-white dark:ring-slate-900" />
       </button>
 
@@ -361,7 +403,7 @@ export function AgenticAiAssistant() {
           >
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/20">
-                <Bot className="h-5 w-5" />
+                <NexoraAiStarsIcon className="h-5 w-5" />
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
@@ -552,7 +594,7 @@ export function AgenticAiAssistant() {
                         style={{ color: activeTheme.primary }}
                         className="mb-1.5 flex flex-wrap items-center gap-1.5 text-[9px] font-bold uppercase tracking-wider dark:text-rose-400"
                       >
-                        <Bot className="h-3 w-3" />
+                        <NexoraAiStarsIcon className="h-3.5 w-3.5" />
                         <span>{m.engine}</span>
                       </div>
                     )}
@@ -788,7 +830,7 @@ export function AgenticAiAssistant() {
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder={`Ask Nexora AI ("Give report" or "Open Asset Acquisition")...`}
+              placeholder={`Ask Nexora AI ("Open new Asset Master", "Export CSV")...`}
               className="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 outline-none focus:border-[#7a1818] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
             />
             <button

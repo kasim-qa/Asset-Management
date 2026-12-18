@@ -7,7 +7,6 @@ import {
   Building2,
   Calculator,
   CheckCircle2,
-  Database,
   Layers,
   Plus,
   Search,
@@ -78,7 +77,6 @@ export default function DashboardPage() {
   const [tileFilter, setTileFilter] = useState("");
   const [compactTiles, setCompactTiles] = useState(false);
   const [metrics, setMetrics] = useState<Record<string, MetricEntry> | null>(null);
-  const [dataSource, setDataSource] = useState<"supabase" | "local">("local");
   const [fyFilter, setFyFilter] = useState("FY 2026-27");
   const [activeMonth, setActiveMonth] = useState<string | null>(null);
 
@@ -87,7 +85,6 @@ export default function DashboardPage() {
       .then((res) => res.json())
       .then((data) => {
         if (data?.metrics) setMetrics(data.metrics);
-        if (data?.source) setDataSource(data.source);
       })
       .catch(() => {});
   }, []);
@@ -114,24 +111,6 @@ export default function DashboardPage() {
       <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_2px_12px_rgba(15,23,42,0.04)] mb-5 dark:border-slate-800 dark:bg-slate-900">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
           <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span
-                style={{ backgroundColor: activeTheme.softBg, color: activeTheme.primary }}
-                className="inline-flex items-center rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider"
-              >
-                SAP Fiori Launchpad • {settings.company.companyCode}
-              </span>
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium border ${
-                  dataSource === "supabase"
-                    ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800"
-                    : "bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700"
-                }`}
-              >
-                <Database className="h-3 w-3" />
-                {dataSource === "supabase" ? t.supabaseBadge : t.localStoreBadge}
-              </span>
-            </div>
             <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
               {t.dashboard} — {settings.company.companyName}
             </h1>
