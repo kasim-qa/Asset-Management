@@ -303,6 +303,16 @@ export function AgenticAiAssistant() {
       // Automatically open requested module / "Open new [Module]" form
       if (typeof data.navigateTo === "string" && data.navigateTo.startsWith("/")) {
         const targetPathOnly = data.navigateTo.split("?")[0];
+        if (data.uiAction?.type === "open_new" && data.uiAction?.moduleId) {
+          try {
+            sessionStorage.setItem(
+              "nexora_pending_open_new",
+              String(data.uiAction.moduleId)
+            );
+          } catch {
+            // Ignore storage error
+          }
+        }
         if (targetPathOnly === pathname && data.uiAction?.type === "open_new") {
           window.dispatchEvent(
             new CustomEvent("nexora-ai-action", { detail: data.uiAction })

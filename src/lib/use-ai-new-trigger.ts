@@ -7,15 +7,21 @@ export function useAiNewTrigger(moduleId: string, onOpenNew: () => void) {
   cbRef.current = onOpenNew;
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    if (typeof window === "undefined" || !moduleId) return;
     const params = new URLSearchParams(window.location.search);
-    if (params.get("action") === "new") {
-      params.delete("action");
-      const nextUrl =
-        window.location.pathname +
-        (params.toString() ? `?${params.toString()}` : "");
-      window.history.replaceState({}, "", nextUrl);
-      const timer = setTimeout(() => cbRef.current(), 80);
+    const pendingMod = sessionStorage.getItem("nexora_pending_open_new");
+    if (params.get("action") === "new" || pendingMod === moduleId) {
+      const timer = setTimeout(() => {
+        sessionStorage.removeItem("nexora_pending_open_new");
+        if (params.get("action") === "new") {
+          params.delete("action");
+          const nextUrl =
+            window.location.pathname +
+            (params.toString() ? `?${params.toString()}` : "");
+          window.history.replaceState({}, "", nextUrl);
+        }
+        cbRef.current();
+      }, 150);
       return () => clearTimeout(timer);
     }
   }, [moduleId]);
@@ -29,6 +35,7 @@ export function useAiNewTrigger(moduleId: string, onOpenNew: () => void) {
         detail?.action === "open_new" &&
         (!detail.moduleId || detail.moduleId === moduleId)
       ) {
+        sessionStorage.removeItem("nexora_pending_open_new");
         cbRef.current();
       }
     }
