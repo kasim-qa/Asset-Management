@@ -313,27 +313,27 @@ export function generateErpDraft(
 }
 
 const MODULE_ALIASES: Record<string, string[]> = {
-  AssetMaster: ["asset master", "master"],
+  AssetMaster: ["asset master", "asset registry", "assets", "master"],
   AssetCategory: ["asset category", "asset categories", "category", "categories", "tangible", "intangible"],
-  AssetLocation: ["asset location", "asset locations", "plant location", "locations"],
-  AssetLocationHistory: ["location history", "gps history"],
+  AssetLocation: ["asset location", "asset locations", "plant location", "location", "locations", "plant"],
+  AssetLocationHistory: ["asset location history", "location history", "gps history"],
   AssetAssignment: ["asset assignment", "asset assignments", "assignment", "assignments"],
-  EmployeeMaster: ["employee master", "employees", "employee directory", "staff"],
+  EmployeeMaster: ["employee master", "employees", "employee directory", "employee", "staff"],
   AssetTransfer: ["asset transfer", "asset transfers", "transfer", "transfers"],
-  AssetFinancial: ["asset financial", "financials", "financial information"],
+  AssetFinancial: ["asset financial", "financials", "financial information", "financial"],
   AssetAccounting: ["asset accounting", "gl mapping", "accounting"],
-  AssetAcquisition: ["asset acquisition", "acquisition", "purchase request", "purchase order", "goods receipt", "purchase invoice", "vendor payment"],
+  AssetAcquisition: ["asset acquisition", "acquisition", "acquisitions", "purchase request", "purchase order", "goods receipt", "purchase invoice", "vendor payment"],
   AssetDepreciation: ["depreciation and amortisation", "depreciation & amortisation", "asset depreciation", "depreciation", "amortisation", "amortization"],
   DepreciationSchedule: ["depreciation schedule", "dep. & amort. schedule", "dep schedule", "schedule"],
   AssetWarranty: ["asset warranty", "warranty", "warranties"],
   AssetMaintenance: ["asset maintenance", "maintenance"],
   MaintenanceWorkOrder: ["maintenance work order", "work order", "work orders", "repair order"],
-  AssetVerification: ["asset verification", "verification", "physical verification"],
-  AssetDisposal: ["asset disposal", "disposal", "disposals", "scrap sale"],
-  AssetDocuments: ["asset documents", "asset document", "documents", "attachments"],
-  AssetInsurance: ["asset insurance", "insurance", "policies"],
-  AssetApproval: ["asset approval", "approval", "approvals"],
-  AssetAuditLog: ["asset audit log", "audit log", "audit trail", "change history"],
+  AssetVerification: ["asset verification", "verification", "verifications", "physical verification"],
+  AssetDisposal: ["asset disposal", "asset disposals", "disposal", "disposals", "scrap sale"],
+  AssetDocuments: ["asset documents", "asset document", "documents", "document", "attachments"],
+  AssetInsurance: ["asset insurance", "insurance", "policies", "policy"],
+  AssetApproval: ["asset approval", "asset approvals", "approval", "approvals"],
+  AssetAuditLog: ["asset audit log", "audit log", "audit logs", "audit trail", "change history", "audit"],
 };
 
 export function resolveModuleFromText(text: string): { id: string; label: string } | null {
@@ -344,7 +344,7 @@ export function resolveModuleFromText(text: string): { id: string; label: string
       return { id: mod.id, label: getModuleDisplayName(mod.id) };
     }
   }
-  // Check aliases ordered longest phrase first so "location history" matches before "location"
+  // Check aliases ordered longest phrase first so "location history" matches before "location" and "employee master" before "master"
   const candidates: { id: string; alias: string }[] = [];
   for (const [id, aliases] of Object.entries(MODULE_ALIASES)) {
     for (const alias of aliases) {
@@ -365,15 +365,19 @@ export function resolveNavigationCommand(
 ): { href: string; label: string; isNew?: boolean; moduleId?: string } | null {
   const q = text.toLowerCase().trim();
   const isNavVerb =
-    /\b(open|go to|navigate to|navigate|launch|switch to|take me to|show page|visit|create new|add new)\b/.test(
+    /\b(open|go to|navigate to|navigate|launch|switch to|take me to|show page|visit|create|add|new)\b/.test(
       q
     );
   if (!isNavVerb) return null;
 
+  // Avoid stealing explicit work-order ticket creation with AST tag or issue description
+  if (q.includes("work order") && /\b(for|ast-|inspect|repair)\b/.test(q)) {
+    return null;
+  }
+
   const isNew =
-    /\b(open new|create new|add new|new)\b/.test(q) &&
-    !q.includes("new conversation") &&
-    !q.includes("new work order");
+    /\b(open new|create new|add new|create|add|new)\b/.test(q) &&
+    !q.includes("new conversation");
 
   if (!isNew) {
     if (q.includes("setting")) {

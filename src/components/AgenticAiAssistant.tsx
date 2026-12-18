@@ -24,18 +24,43 @@ import {
   X,
 } from "lucide-react";
 
-function NexoraAiStarsIcon({ className = "h-5 w-5" }: { className?: string }) {
+function NexoraAiStarsIcon({
+  className = "h-5 w-5",
+  gradient = false,
+  gradientStart = "#f97316",
+  gradientEnd = "#ec4899",
+}: {
+  className?: string;
+  gradient?: boolean;
+  gradientStart?: string;
+  gradientEnd?: string;
+}) {
+  const fillVal = gradient ? "url(#nx-stars-grad)" : "currentColor";
   return (
     <svg
       viewBox="0 0 24 24"
-      fill="currentColor"
+      fill="none"
       aria-hidden="true"
       className={className}
     >
-      {/* Large 4-point star (bottom-left) matching uploaded reference */}
-      <path d="M10.2 3.2C10.9 8.1 12.1 9.3 17 10C12.1 10.7 10.9 11.9 10.2 16.8C9.5 11.9 8.3 10.7 3.4 10C8.3 9.3 9.5 8.1 10.2 3.2Z" />
+      {gradient && (
+        <defs>
+          <linearGradient id="nx-stars-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor={gradientStart} />
+            <stop offset="100%" stopColor={gradientEnd} />
+          </linearGradient>
+        </defs>
+      )}
+      {/* Large 4-point star (bottom-left) */}
+      <path
+        fill={fillVal}
+        d="M10.2 3.2C10.9 8.1 12.1 9.3 17 10C12.1 10.7 10.9 11.9 10.2 16.8C9.5 11.9 8.3 10.7 3.4 10C8.3 9.3 9.5 8.1 10.2 3.2Z"
+      />
       {/* Smaller 4-point star (top-right) */}
-      <path d="M18.6 2.5C19 4.8 19.6 5.4 21.9 5.8C19.6 6.2 19 6.8 18.6 9.1C18.2 6.8 17.6 6.2 15.3 5.8C17.6 5.4 18.2 4.8 18.6 2.5Z" />
+      <path
+        fill={fillVal}
+        d="M18.6 2.5C19 4.8 19.6 5.4 21.9 5.8C19.6 6.2 19 6.8 18.6 9.1C18.2 6.8 17.6 6.2 15.3 5.8C17.6 5.4 18.2 4.8 18.6 2.5Z"
+      />
     </svg>
   );
 }
@@ -384,17 +409,20 @@ export function AgenticAiAssistant() {
 
   return (
     <>
-      {/* Floating 2-Star AI Launcher Button */}
+      {/* Floating Stars AI Button (no circle background — just stars floating on webpage) */}
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-label="Nexora AI"
-        title="Nexora AI"
-        style={{ background: activeTheme.background }}
-        className="nx-bot-float fixed bottom-5 right-5 z-40 flex h-14 w-14 items-center justify-center rounded-full text-white ring-2 ring-white/70 dark:ring-slate-800 hover:scale-105 transition cursor-pointer"
+        title="Open Nexora AI"
+        className="nx-bot-float fixed bottom-5 right-5 z-40 flex h-12 w-12 items-center justify-center bg-transparent border-0 p-0 hover:scale-115 active:scale-95 transition-transform cursor-pointer focus:outline-none"
       >
-        <NexoraAiStarsIcon className="h-7 w-7" />
-        <span className="absolute -top-0.5 -right-0.5 h-3.5 w-3.5 rounded-full bg-emerald-400 ring-2 ring-white dark:ring-slate-900" />
+        <NexoraAiStarsIcon
+          gradient
+          gradientStart={activeTheme.primary}
+          gradientEnd="#ec4899"
+          className="h-11 w-11"
+        />
       </button>
 
       {/* Nexora AI Assistant Drawer */}

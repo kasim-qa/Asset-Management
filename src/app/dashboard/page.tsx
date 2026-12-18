@@ -6,14 +6,18 @@ import {
   ArrowUpRight,
   Building2,
   Calculator,
+  Calendar,
   CheckCircle2,
+  Download,
   Layers,
   Plus,
   Search,
   ShieldCheck,
   TrendingDown,
+  TrendingUp,
   Users,
   Wrench,
+  X,
 } from "lucide-react";
 import { ErpShell } from "@/components/ErpShell";
 import { ModuleIcon } from "@/components/ModuleIcon";
@@ -69,6 +73,66 @@ const MONTHLY_MAINTENANCE_LAKHS = [
   { month: "Nov", value: 1.9 },
   { month: "Dec", value: 1.1 },
 ];
+
+const MONTHLY_HIGHLIGHTS: Record<
+  string,
+  { focusPlant: string; keyActivity: string; workOrders: number; acquisitions: number }
+> = {
+  Apr: {
+    focusPlant: "LOC-PUN-01 (Pune Chakan Unit I)",
+    keyActivity: "BFW BMV-60+ CNC Capitalization & Siemens NX PLM Licensing",
+    workOrders: 3,
+    acquisitions: 2,
+  },
+  May: {
+    focusPlant: "LOC-CHN-01 (Chennai Sriperumbudur)",
+    keyActivity: "Electrical Substation Prep & DG Standby Overhaul",
+    workOrders: 4,
+    acquisitions: 1,
+  },
+  Jun: {
+    focusPlant: "LOC-CHN-01 (Chennai Sriperumbudur)",
+    keyActivity: "Kirloskar 500 kVA DG Set Commissioning & CPCB-IV+ Audit",
+    workOrders: 2,
+    acquisitions: 1,
+  },
+  Jul: {
+    focusPlant: "LOC-BLR-01 (Bengaluru Peenya)",
+    keyActivity: "Monsoon Waterproofing, Conveyor Calibration & Preventive AMC",
+    workOrders: 5,
+    acquisitions: 1,
+  },
+  Aug: {
+    focusPlant: "LOC-PUN-01 (Pune Chakan Unit I)",
+    keyActivity: "Godrej 5-Ton EOT Crane Bay Transfer & Structural Inspection",
+    workOrders: 3,
+    acquisitions: 1,
+  },
+  Sep: {
+    focusPlant: "LOC-PUN-01 (Pune Chakan Unit I)",
+    keyActivity: "CNC Spindle Precision Calibration & Q2 Physical Verification",
+    workOrders: 3,
+    acquisitions: 1,
+  },
+  Oct: {
+    focusPlant: "LOC-BLR-01 (Bengaluru Peenya)",
+    keyActivity: "Pre-Festive Plant Maintenance Overhaul & Utility Safety Checks",
+    workOrders: 6,
+    acquisitions: 2,
+  },
+  Nov: {
+    focusPlant: "LOC-BLR-01 (Bengaluru Peenya)",
+    keyActivity: "Thermax Steam Boiler Transfer Prep & Annual Calibration",
+    workOrders: 4,
+    acquisitions: 1,
+  },
+  Dec: {
+    focusPlant: "All 3 Plants (Chakan • Chennai • Peenya)",
+    keyActivity: "Q3 Asset Verification Cycle, Insurance Renewals & Year-End CapEx",
+    workOrders: 2,
+    acquisitions: 2,
+  },
+};
 
 export default function DashboardPage() {
   const { settings, activeTheme } = useTheme();
@@ -372,124 +436,168 @@ export default function DashboardPage() {
 
       {/* Bottom Overview Charts & Asset Summary Row */}
       <div className="mt-7 grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div className="lg:col-span-4 rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        {/* 1. User-Friendly Capitalization Graph */}
+        <div className="lg:col-span-4 rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm overflow-hidden dark:border-slate-800 dark:bg-slate-900 flex flex-col justify-between">
           <div className="flex items-start justify-between gap-2">
-            <div>
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+            <div className="min-w-0">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white truncate">
                 {t.capitalizationOverview}
               </h3>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                {t.capitalizationSub}
+                ₹ in Lakhs • Click any month bar for report
               </p>
             </div>
             <select
               value={fyFilter}
               onChange={(e) => setFyFilter(e.target.value)}
-              className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+              className="shrink-0 whitespace-nowrap rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
             >
               <option>FY 2026-27</option>
               <option>FY 2025-26</option>
             </select>
           </div>
 
-          <div className="mt-5 h-36 flex items-end gap-2">
-            {MONTHLY_CAPITALIZATION_LAKHS.map((item) => {
-              const heightPct = Math.max(
-                12,
-                Math.round((item.value / 50) * 100)
-              );
-              const isSelected = activeMonth === item.month;
-              return (
-                <button
-                  key={item.month}
-                  type="button"
-                  onClick={() =>
-                    setActiveMonth(isSelected ? null : item.month)
-                  }
-                  className="flex-1 flex flex-col items-center gap-1.5 group cursor-pointer"
-                >
-                  <span className="text-[9px] font-semibold text-slate-500 dark:text-slate-400 opacity-0 group-hover:opacity-100 transition">
-                    ₹{item.value}L
-                  </span>
-                  <div className="w-full h-24 flex items-end">
-                    <div
-                      style={{
-                        height: `${heightPct}%`,
-                        background: isSelected
-                          ? activeTheme.background
-                          : undefined,
-                      }}
-                      className={`w-full rounded-t-md transition ${
-                        isSelected
-                          ? ""
-                          : "bg-rose-200 group-hover:bg-[#7a1818]/80 dark:bg-rose-900/70 dark:group-hover:bg-rose-500"
-                      }`}
-                    />
-                  </div>
-                  <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
-                    {item.month}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-          {activeMonth && (
-            <div className="mt-2 rounded-md bg-rose-50 px-2.5 py-1 text-[11px] text-[#7a1818] font-medium dark:bg-rose-950/60 dark:text-rose-300">
-              {activeMonth} ({fyFilter}): ₹
-              {
-                MONTHLY_CAPITALIZATION_LAKHS.find(
-                  (m) => m.month === activeMonth
-                )?.value
-              }{" "}
-              Lakhs
+          <div className="relative mt-4 pt-2">
+            {/* Subtle horizontal guide lines */}
+            <div className="pointer-events-none absolute inset-x-0 top-6 bottom-6 flex flex-col justify-between">
+              <div className="border-t border-dashed border-slate-200/70 dark:border-slate-800" />
+              <div className="border-t border-dashed border-slate-200/70 dark:border-slate-800" />
+              <div className="border-t border-slate-200 dark:border-slate-800" />
             </div>
-          )}
+
+            <div className="relative z-10 h-36 flex items-end gap-1.5 w-full">
+              {MONTHLY_CAPITALIZATION_LAKHS.map((item) => {
+                const heightPct = Math.max(
+                  14,
+                  Math.round((item.value / 50) * 100)
+                );
+                const isSelected = activeMonth === item.month;
+                return (
+                  <button
+                    key={item.month}
+                    type="button"
+                    onClick={() =>
+                      setActiveMonth(isSelected ? null : item.month)
+                    }
+                    title={`${item.month} (${fyFilter}): ₹${item.value}L — Click for monthly report`}
+                    className="flex-1 min-w-0 flex flex-col items-center gap-1 group cursor-pointer"
+                  >
+                    <span
+                      className={`text-[9px] font-bold transition whitespace-nowrap ${
+                        isSelected
+                          ? "opacity-100 text-rose-700 dark:text-rose-300"
+                          : "opacity-0 group-hover:opacity-100 text-slate-500 dark:text-slate-400"
+                      }`}
+                    >
+                      {item.value}L
+                    </span>
+                    <div className="w-full h-24 flex items-end px-0.5">
+                      <div
+                        style={{
+                          height: `${heightPct}%`,
+                          background: isSelected
+                            ? activeTheme.background
+                            : undefined,
+                        }}
+                        className={`w-full rounded-t-md transition-all ${
+                          isSelected
+                            ? "ring-2 ring-offset-1 ring-rose-400/70 dark:ring-offset-slate-900"
+                            : "bg-rose-200/90 group-hover:bg-[#7a1818]/80 dark:bg-rose-900/70 dark:group-hover:bg-rose-500"
+                        }`}
+                      />
+                    </div>
+                    <span
+                      className={`text-[10px] font-semibold ${
+                        isSelected
+                          ? "text-rose-700 dark:text-rose-300"
+                          : "text-slate-500 dark:text-slate-400"
+                      }`}
+                    >
+                      {item.month}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
 
-        <div className="lg:col-span-4 rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        {/* 2. User-Friendly Maintenance Spend Graph */}
+        <div className="lg:col-span-4 rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm overflow-hidden dark:border-slate-800 dark:bg-slate-900 flex flex-col justify-between">
           <div className="flex items-start justify-between gap-2">
-            <div>
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+            <div className="min-w-0">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white truncate">
                 {t.maintenanceOverview}
               </h3>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                {t.maintenanceSub}
+                ₹ in Lakhs • Click any month bar for report
               </p>
             </div>
-            <span className="rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 dark:border-slate-700 dark:text-slate-300">
+            <span className="shrink-0 whitespace-nowrap rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 dark:border-slate-700 dark:text-slate-300">
               {fyFilter}
             </span>
           </div>
 
-          <div className="mt-5 h-36 flex items-end gap-2">
-            {MONTHLY_MAINTENANCE_LAKHS.map((item) => {
-              const heightPct = Math.max(
-                15,
-                Math.round((item.value / 3) * 100)
-              );
-              return (
-                <div
-                  key={item.month}
-                  className="flex-1 flex flex-col items-center gap-1.5 group"
-                >
-                  <span className="text-[9px] font-semibold text-slate-500 dark:text-slate-400 opacity-0 group-hover:opacity-100 transition">
-                    ₹{item.value}L
-                  </span>
-                  <div className="w-full h-24 flex items-end">
-                    <div
-                      style={{ height: `${heightPct}%` }}
-                      className="w-full rounded-t-md bg-sky-200 group-hover:bg-sky-600 dark:bg-sky-900/70 dark:group-hover:bg-sky-500 transition"
-                    />
-                  </div>
-                  <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
-                    {item.month}
-                  </span>
-                </div>
-              );
-            })}
+          <div className="relative mt-4 pt-2">
+            <div className="pointer-events-none absolute inset-x-0 top-6 bottom-6 flex flex-col justify-between">
+              <div className="border-t border-dashed border-slate-200/70 dark:border-slate-800" />
+              <div className="border-t border-dashed border-slate-200/70 dark:border-slate-800" />
+              <div className="border-t border-slate-200 dark:border-slate-800" />
+            </div>
+
+            <div className="relative z-10 h-36 flex items-end gap-1.5 w-full">
+              {MONTHLY_MAINTENANCE_LAKHS.map((item) => {
+                const heightPct = Math.max(
+                  16,
+                  Math.round((item.value / 3) * 100)
+                );
+                const isSelected = activeMonth === item.month;
+                return (
+                  <button
+                    key={item.month}
+                    type="button"
+                    onClick={() =>
+                      setActiveMonth(isSelected ? null : item.month)
+                    }
+                    title={`${item.month} (${fyFilter}): ₹${item.value}L — Click for monthly report`}
+                    className="flex-1 min-w-0 flex flex-col items-center gap-1 group cursor-pointer"
+                  >
+                    <span
+                      className={`text-[9px] font-bold transition whitespace-nowrap ${
+                        isSelected
+                          ? "opacity-100 text-sky-600 dark:text-sky-300"
+                          : "opacity-0 group-hover:opacity-100 text-slate-500 dark:text-slate-400"
+                      }`}
+                    >
+                      {item.value}L
+                    </span>
+                    <div className="w-full h-24 flex items-end px-0.5">
+                      <div
+                        style={{ height: `${heightPct}%` }}
+                        className={`w-full rounded-t-md transition-all ${
+                          isSelected
+                            ? "bg-sky-500 ring-2 ring-offset-1 ring-sky-400/70 dark:ring-offset-slate-900"
+                            : "bg-sky-200/90 group-hover:bg-sky-600 dark:bg-sky-900/70 dark:group-hover:bg-sky-500"
+                        }`}
+                      />
+                    </div>
+                    <span
+                      className={`text-[10px] font-semibold ${
+                        isSelected
+                          ? "text-sky-600 dark:text-sky-300"
+                          : "text-slate-500 dark:text-slate-400"
+                      }`}
+                    >
+                      {item.month}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
 
+        {/* 3. Asset Summary */}
         <div className="lg:col-span-4 rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-3">
             {t.assetSummary}
@@ -565,6 +673,213 @@ export default function DashboardPage() {
           </div>
         </div>
       </div>
+
+      {/* FLOATING INDIVIDUAL MONTH REPORT TAB (rendered ONLY when user clicks a month bar) */}
+      {activeMonth &&
+        (() => {
+          const capIdx = MONTHLY_CAPITALIZATION_LAKHS.findIndex(
+            (m) => m.month === activeMonth
+          );
+          const capItem = MONTHLY_CAPITALIZATION_LAKHS[capIdx] ?? {
+            month: activeMonth,
+            value: 0,
+          };
+          const mntItem = MONTHLY_MAINTENANCE_LAKHS[capIdx] ?? {
+            month: activeMonth,
+            value: 0,
+          };
+          const prevCap =
+            capIdx > 0 ? MONTHLY_CAPITALIZATION_LAKHS[capIdx - 1].value : capItem.value;
+          const capDeltaPct =
+            prevCap > 0
+              ? Number((((capItem.value - prevCap) / prevCap) * 100).toFixed(1))
+              : 0;
+          const totalCapLakhs = MONTHLY_CAPITALIZATION_LAKHS.reduce(
+            (s, x) => s + x.value,
+            0
+          );
+          const capSharePct =
+            totalCapLakhs > 0
+              ? Number(((capItem.value / totalCapLakhs) * 100).toFixed(1))
+              : 0;
+          const info = MONTHLY_HIGHLIGHTS[activeMonth] ?? {
+            focusPlant: "All Plants",
+            keyActivity: "Monthly Asset & Maintenance Summary",
+            workOrders: 2,
+            acquisitions: 1,
+          };
+
+          function exportMonthCsv() {
+            const csv = [
+              "Month,FiscalYear,Capitalization_Lakhs,Capitalization_INR,Maintenance_Lakhs,Maintenance_INR,Focus_Plant,Key_Activity,Acquisitions,WorkOrders",
+              `"${activeMonth}","${fyFilter}",${capItem.value},${Math.round(
+                capItem.value * 100000
+              )},${mntItem.value},${Math.round(mntItem.value * 100000)},"${
+                info.focusPlant
+              }","${info.keyActivity}",${info.acquisitions},${info.workOrders}`,
+            ].join("\n");
+            const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = `Monthly_Report_${activeMonth}_${fyFilter.replace(
+              /\s+/g,
+              "_"
+            )}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+          }
+
+          return (
+            <div
+              role="dialog"
+              aria-label={`${activeMonth} Monthly Report`}
+              className="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 w-[94vw] max-w-2xl rounded-2xl border border-slate-200 bg-white/95 backdrop-blur-md shadow-2xl overflow-hidden dark:border-slate-700 dark:bg-slate-900/95"
+            >
+              {/* Floating Tab Top Bar */}
+              <div
+                style={{ background: activeTheme.background }}
+                className="px-4 py-2.5 text-white flex items-center justify-between gap-3"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <Calendar className="h-4 w-4 shrink-0" />
+                  <span className="text-xs font-bold truncate">
+                    {activeMonth} ({fyFilter}) — Individual Monthly Report
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={exportMonthCsv}
+                    className="inline-flex items-center gap-1 rounded-md bg-white/20 px-2.5 py-1 text-[10px] font-semibold hover:bg-white/30 cursor-pointer"
+                  >
+                    <Download className="h-3 w-3" />
+                    <span>Export CSV</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveMonth(null)}
+                    aria-label="Close monthly report"
+                    className="rounded-md p-1 hover:bg-white/20 cursor-pointer"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Quick Month Tabs inside Floating Panel */}
+              <div className="border-b border-slate-100 bg-slate-50/80 px-4 py-1.5 flex items-center gap-1 overflow-x-auto dark:border-slate-800 dark:bg-slate-950/60">
+                {MONTHLY_CAPITALIZATION_LAKHS.map((m) => (
+                  <button
+                    key={m.month}
+                    type="button"
+                    onClick={() => setActiveMonth(m.month)}
+                    style={
+                      activeMonth === m.month
+                        ? { background: activeTheme.background }
+                        : undefined
+                    }
+                    className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer ${
+                      activeMonth === m.month
+                        ? "text-white shadow-xs"
+                        : "text-slate-600 hover:bg-slate-200/70 dark:text-slate-400 dark:hover:bg-slate-800"
+                    }`}
+                  >
+                    {m.month}
+                  </button>
+                ))}
+              </div>
+
+              {/* Monthly Report Body */}
+              <div className="p-4 space-y-3 text-xs">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-3 dark:border-slate-800 dark:bg-slate-950/50">
+                    <div className="text-[10px] font-semibold uppercase text-slate-400">
+                      Capitalization
+                    </div>
+                    <div className="mt-1 text-base font-extrabold text-rose-700 dark:text-rose-400">
+                      ₹{capItem.value}L
+                    </div>
+                    <div className="text-[10px] text-slate-500">
+                      {formatINR(Math.round(capItem.value * 100000))}
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-3 dark:border-slate-800 dark:bg-slate-950/50">
+                    <div className="text-[10px] font-semibold uppercase text-slate-400">
+                      Maintenance
+                    </div>
+                    <div className="mt-1 text-base font-extrabold text-sky-700 dark:text-sky-400">
+                      ₹{mntItem.value}L
+                    </div>
+                    <div className="text-[10px] text-slate-500">
+                      {formatINR(Math.round(mntItem.value * 100000))}
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-3 dark:border-slate-800 dark:bg-slate-950/50">
+                    <div className="text-[10px] font-semibold uppercase text-slate-400">
+                      MoM CapEx Trend
+                    </div>
+                    <div
+                      className={`mt-1 text-base font-extrabold flex items-center gap-1 ${
+                        capDeltaPct >= 0
+                          ? "text-emerald-600 dark:text-emerald-400"
+                          : "text-amber-600 dark:text-amber-400"
+                      }`}
+                    >
+                      <TrendingUp className="h-3.5 w-3.5" />
+                      <span>
+                        {capDeltaPct >= 0 ? "+" : ""}
+                        {capDeltaPct}%
+                      </span>
+                    </div>
+                    <div className="text-[10px] text-slate-500">
+                      {capSharePct}% of FY CapEx
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-3 dark:border-slate-800 dark:bg-slate-950/50">
+                    <div className="text-[10px] font-semibold uppercase text-slate-400">
+                      Activity Volume
+                    </div>
+                    <div className="mt-1 text-base font-extrabold text-slate-900 dark:text-white">
+                      {info.acquisitions} CapEx • {info.workOrders} WO
+                    </div>
+                    <div className="text-[10px] text-slate-500 truncate">
+                      {info.focusPlant}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 dark:border-slate-800 dark:bg-slate-950/50">
+                  <div>
+                    <span className="font-bold text-slate-800 dark:text-slate-100">
+                      Key Highlights:{" "}
+                    </span>
+                    <span className="text-slate-600 dark:text-slate-300">
+                      {info.keyActivity}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Link
+                      href="/modules/AssetAcquisition"
+                      className="font-semibold text-rose-700 hover:underline dark:text-rose-400"
+                    >
+                      Acquisition →
+                    </Link>
+                    <Link
+                      href="/modules/AssetMaintenance"
+                      className="font-semibold text-sky-700 hover:underline dark:text-sky-400"
+                    >
+                      Maintenance →
+                    </Link>
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
     </ErpShell>
   );
 }
