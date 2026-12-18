@@ -568,6 +568,46 @@ export default function SettingsPage() {
               </button>
             </div>
           </div>
+
+          <div>
+            <div className="text-xs font-medium text-slate-500 dark:text-slate-400 mb-2">
+              Nexora AI Bot Button
+            </div>
+            <div className="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-50 dark:border-slate-700 dark:bg-slate-800">
+              <button
+                type="button"
+                onClick={() => updateSettings({ aiAssistantEnabled: true })}
+                style={
+                  settings.aiAssistantEnabled
+                    ? { background: activeTheme.background, color: "#ffffff" }
+                    : undefined
+                }
+                className={`rounded-md px-4 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                  settings.aiAssistantEnabled
+                    ? "shadow-sm"
+                    : "text-slate-500 hover:text-slate-800 dark:text-slate-400"
+                }`}
+              >
+                {t.onLabel}
+              </button>
+              <button
+                type="button"
+                onClick={() => updateSettings({ aiAssistantEnabled: false })}
+                style={
+                  !settings.aiAssistantEnabled
+                    ? { background: activeTheme.background, color: "#ffffff" }
+                    : undefined
+                }
+                className={`rounded-md px-4 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                  !settings.aiAssistantEnabled
+                    ? "shadow-sm"
+                    : "text-slate-500 hover:text-slate-800 dark:text-slate-400"
+                }`}
+              >
+                {t.offLabel}
+              </button>
+            </div>
+          </div>
         </div>
       </div>
 

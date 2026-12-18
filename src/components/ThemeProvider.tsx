@@ -192,6 +192,7 @@ export interface AppSettingsState {
   maxOpenTabs: number;
   smartAdd: boolean;
   masterQuickLink: boolean;
+  aiAssistantEnabled: boolean;
   profile: UserProfile;
   company: CompanyDetails;
   notifications: NotificationSettings;
@@ -210,6 +211,7 @@ const DEFAULT_SETTINGS: AppSettingsState = {
   maxOpenTabs: 10,
   smartAdd: true,
   masterQuickLink: false,
+  aiAssistantEnabled: true,
   profile: {
     name: "Admin User",
     email: "admin@nexora.com",

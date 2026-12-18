@@ -311,3 +311,262 @@ export function generateErpDraft(
     content: `Subject: Urgent Renewal Request — Policy ${String(insDue?.policy_no ?? "POL-NIA-55190")} & Warranty ${String(wrnSoon?.warranty_no ?? "WRN-2026-002")}\n\nDear Partner / Underwriting Desk,\n\nWe are initiating the FY 2026-27 renewal review for NEXORA Asset One Pvt Ltd:\n\n1. Insurance Policy: ${String(insDue?.policy_no ?? "N/A")} (${String(insDue?.insurer_name ?? "Insurer")}) for ${String(insDue?.asset_tag ?? "")} — Coverage ${formatINR(Number(insDue?.sum_insured_inr || 0))}, Expiry ${String(insDue?.expiry_date ?? "")}.\n2. OEM Warranty Check: ${String(wrnSoon?.warranty_no ?? "N/A")} (${String(wrnSoon?.warranty_provider ?? "OEM")}) expiring ${String(wrnSoon?.warranty_end_date ?? "")}.\n\nKindly share the renewal quote, endorsement terms, and GST tax invoice at your earliest convenience.\n\nRegards,\nFinance & Asset Operations — NEXORA ASSET ONE PVT LTD`,
   };
 }
+
+const MODULE_ALIASES: Record<string, string[]> = {
+  AssetMaster: ["asset master", "master"],
+  AssetCategory: ["asset category", "asset categories", "category", "categories", "tangible", "intangible"],
+  AssetLocation: ["asset location", "asset locations", "plant location", "locations"],
+  AssetLocationHistory: ["location history", "gps history"],
+  AssetAssignment: ["asset assignment", "asset assignments", "assignment", "assignments"],
+  EmployeeMaster: ["employee master", "employees", "employee directory", "staff"],
+  AssetTransfer: ["asset transfer", "asset transfers", "transfer", "transfers"],
+  AssetFinancial: ["asset financial", "financials", "financial information"],
+  AssetAccounting: ["asset accounting", "gl mapping", "accounting"],
+  AssetAcquisition: ["asset acquisition", "acquisition", "purchase request", "purchase order", "goods receipt", "purchase invoice", "vendor payment"],
+  AssetDepreciation: ["depreciation and amortisation", "depreciation & amortisation", "asset depreciation", "depreciation", "amortisation", "amortization"],
+  DepreciationSchedule: ["depreciation schedule", "dep. & amort. schedule", "dep schedule", "schedule"],
+  AssetWarranty: ["asset warranty", "warranty", "warranties"],
+  AssetMaintenance: ["asset maintenance", "maintenance"],
+  MaintenanceWorkOrder: ["maintenance work order", "work order", "work orders", "repair order"],
+  AssetVerification: ["asset verification", "verification", "physical verification"],
+  AssetDisposal: ["asset disposal", "disposal", "disposals", "scrap sale"],
+  AssetDocuments: ["asset documents", "asset document", "documents", "attachments"],
+  AssetInsurance: ["asset insurance", "insurance", "policies"],
+  AssetApproval: ["asset approval", "approval", "approvals"],
+  AssetAuditLog: ["asset audit log", "audit log", "audit trail", "change history"],
+};
+
+export function resolveModuleFromText(text: string): { id: string; label: string } | null {
+  const q = text.toLowerCase().trim();
+  // Exact module ID check first
+  for (const mod of ASSET_MODULES) {
+    if (q.includes(mod.id.toLowerCase())) {
+      return { id: mod.id, label: getModuleDisplayName(mod.id) };
+    }
+  }
+  // Check aliases ordered longest phrase first so "location history" matches before "location"
+  const candidates: { id: string; alias: string }[] = [];
+  for (const [id, aliases] of Object.entries(MODULE_ALIASES)) {
+    for (const alias of aliases) {
+      candidates.push({ id, alias });
+    }
+  }
+  candidates.sort((a, b) => b.alias.length - a.alias.length);
+  for (const c of candidates) {
+    if (q.includes(c.alias)) {
+      return { id: c.id, label: getModuleDisplayName(c.id) };
+    }
+  }
+  return null;
+}
+
+export function resolveNavigationCommand(
+  text: string
+): { href: string; label: string } | null {
+  const q = text.toLowerCase().trim();
+  const isNavVerb =
+    /\b(open|go to|navigate to|navigate|launch|switch to|take me to|show page|visit)\b/.test(
+      q
+    );
+  if (!isNavVerb) return null;
+
+  if (q.includes("setting")) {
+    return { href: "/settings", label: "Settings" };
+  }
+  if (q.includes("profile")) {
+    return { href: "/profile", label: "Profile" };
+  }
+  if (q.includes("dashboard") || q.includes("home")) {
+    return { href: "/dashboard", label: "Dashboard" };
+  }
+
+  const mod = resolveModuleFromText(q);
+  if (!mod) return null;
+
+  const tagMatch = text.match(/AST-[A-Z]+-\d+/i);
+  const href = tagMatch
+    ? `/modules/${mod.id}?asset_tag=${encodeURIComponent(tagMatch[0].toUpperCase())}`
+    : `/modules/${mod.id}`;
+  return { href, label: mod.label };
+}
+
+export interface ModuleReportResult {
+  moduleId: string;
+  moduleName: string;
+  summaryText: string;
+  reportCard: {
+    title: string;
+    rows: { label: string; value: string }[];
+  };
+  copyableReport: GeneratedDraft;
+}
+
+export function buildModuleSpecificReport(
+  moduleId: string,
+  dataset: FullErpDataset
+): ModuleReportResult {
+  const mod = ASSET_MODULES.find((m) => m.id === moduleId);
+  const moduleName = getModuleDisplayName(moduleId);
+  const rows = dataset[moduleId] ?? [];
+
+  // Status distribution
+  const statusMap = new Map<string, number>();
+  for (const r of rows) {
+    const st = String(r.status ?? r.action ?? "Active");
+    statusMap.set(st, (statusMap.get(st) ?? 0) + 1);
+  }
+  const statusBreakdown =
+    Array.from(statusMap.entries())
+      .map(([k, v]) => `${k}: ${v}`)
+      .join(" | ") || "No rows";
+
+  // Currency total if module tracks money
+  const amountField = mod?.metricField;
+  const totalAmount = amountField
+    ? rows.reduce((s, r) => s + Number(r[amountField] ?? 0), 0)
+    : 0;
+
+  const cardRows: { label: string; value: string }[] = [
+    { label: "Analyzed Module", value: `${moduleName} (${moduleId})` },
+    { label: "Total Records", value: String(rows.length) },
+    { label: "Status Breakdown", value: statusBreakdown },
+  ];
+
+  if (amountField) {
+    cardRows.push({
+      label: mod?.metricLabel || "Total Value",
+      value: formatINR(totalAmount),
+    });
+    if (rows.length > 0) {
+      cardRows.push({
+        label: "Average per Record",
+        value: formatINR(Math.round(totalAmount / rows.length)),
+      });
+    }
+  }
+
+  // Tailored deep insights for particular modules
+  const insights: string[] = [];
+
+  if (moduleId === "AssetCategory") {
+    const tangible = rows.filter((r) => r.asset_nature !== "Intangible").length;
+    const intangible = rows.filter((r) => r.asset_nature === "Intangible").length;
+    cardRows.push({
+      label: "Classification Split",
+      value: `${tangible} Tangible (Dep.) / ${intangible} Intangible (Amort.)`,
+    });
+    insights.push(
+      `Contains ${tangible} Tangible depreciation classes and ${intangible} Intangible Ind AS 38 amortisation classes.`
+    );
+  } else if (moduleId === "AssetDepreciation" || moduleId === "DepreciationSchedule") {
+    const field =
+      moduleId === "AssetDepreciation"
+        ? "depreciation_amount_inr"
+        : "projected_depreciation_inr";
+    const tangTotal = rows
+      .filter(
+        (r) =>
+          r.asset_nature !== "Intangible" &&
+          !String(r.depreciation_no ?? r.schedule_no ?? "").startsWith("AM")
+      )
+      .reduce((s, r) => s + Number(r[field] ?? 0), 0);
+    const intangTotal = rows
+      .filter(
+        (r) =>
+          r.asset_nature === "Intangible" ||
+          String(r.depreciation_no ?? r.schedule_no ?? "").startsWith("AM")
+      )
+      .reduce((s, r) => s + Number(r[field] ?? 0), 0);
+    cardRows.push({
+      label: "Tangible Dep. / Intangible Amort.",
+      value: `${formatINR(tangTotal)} / ${formatINR(intangTotal)}`,
+    });
+    insights.push(
+      `Tangible Depreciation totals ${formatINR(tangTotal)} while Intangible Amortisation totals ${formatINR(intangTotal)}.`
+    );
+  } else if (moduleId === "AssetAcquisition") {
+    const prCount = (dataset.AssetPurchaseRequest ?? []).length;
+    const poCount = (dataset.AssetPurchaseOrder ?? []).length;
+    const grnCount = (dataset.AssetGoodsReceipt ?? []).length;
+    const invCount = (dataset.AssetPurchaseInvoice ?? []).length;
+    const payCount = (dataset.AssetVendorPayment ?? []).length;
+    const gstTotal = rows.reduce((s, r) => s + Number(r.gst_amount_inr ?? 0), 0);
+    cardRows.push({
+      label: "Procurement Pipeline",
+      value: `${prCount} PR • ${poCount} PO • ${grnCount} GRN • ${invCount} Inv • ${payCount} Pay`,
+    });
+    cardRows.push({ label: "Total GST Recorded", value: formatINR(gstTotal) });
+    insights.push(
+      `Full procure-to-capitalize funnel spans ${prCount} PRs, ${poCount} POs, ${grnCount} GRNs, ${invCount} Invoices, and ${payCount} Vendor Payments.`
+    );
+  } else if (moduleId === "AssetDisposal") {
+    const netGain = rows.reduce((s, r) => s + Number(r.gain_loss_inr ?? 0), 0);
+    cardRows.push({ label: "Net Disposal Gain / Loss", value: formatINR(netGain) });
+  } else if (moduleId === "EmployeeMaster") {
+    const depts = new Set(rows.map((r) => String(r.department ?? ""))).size;
+    const asnCount = (dataset.AssetAssignment ?? []).length;
+    cardRows.push({ label: "Departments / Assignments", value: `${depts} Depts • ${asnCount} Asset Assignments` });
+  }
+
+  // Flag warnings for overdue / pending / expiring rows in this module
+  const flagged = rows.filter((r) =>
+    /overdue|pending|expir|renewal|critical|discrepancy|damaged|missing/i.test(
+      String(r.status ?? r.priority ?? "")
+    )
+  );
+  if (flagged.length > 0) {
+    const codeKey = mod?.codeField || "id";
+    cardRows.push({
+      label: "Attention Needed",
+      value: `${flagged.length} item(s): ${flagged
+        .slice(0, 3)
+        .map((r) => String(r[codeKey] ?? r.asset_tag ?? r.id))
+        .join(", ")}`,
+    });
+    insights.push(`${flagged.length} record(s) require action or review.`);
+  }
+
+  const codeKey = mod?.codeField || "id";
+  const topItems = rows
+    .slice(0, 4)
+    .map(
+      (r) =>
+        `• ${String(r[codeKey] ?? r.id)} — ${String(
+          r.asset_name ??
+            r.category_name ??
+            r.plant_name ??
+            r.employee_name ??
+            r.document_title ??
+            r.issue_summary ??
+            r.summary ??
+            r.status ??
+            ""
+        )} (${String(r.status ?? "")})`
+    )
+    .join("\n");
+
+  const summaryText = `**${moduleName} — Module Page Report**\nAnalyzed **${rows.length}** record(s)${
+    amountField ? ` totaling **${formatINR(totalAmount)}**` : ""
+  }. Status mix: **${statusBreakdown}**.${
+    insights.length > 0 ? ` ${insights.join(" ")}` : ""
+  }`;
+
+  const copyableReport: GeneratedDraft = {
+    kind: "executive_summary",
+    title: `${moduleName} — Live Module Report`,
+    content: `NEXORA ASSET ONE PVT LTD — ${moduleName.toUpperCase()} REPORT\nGenerated: ${new Date().toISOString().slice(0, 10)}\n\n${cardRows
+      .map((c) => `- ${c.label}: ${c.value}`)
+      .join("\n")}\n\nKey Records:\n${topItems || "• No records found."}`,
+  };
+
+  return {
+    moduleId,
+    moduleName,
+    summaryText,
+    reportCard: {
+      title: `${moduleName} Analytics Report`,
+      rows: cardRows,
+    },
+    copyableReport,
+  };
+}

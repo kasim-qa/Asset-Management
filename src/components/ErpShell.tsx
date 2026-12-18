@@ -1127,8 +1127,8 @@ export function ErpShell({
         </div>
       </div>
 
-      {/* Open-Source Agentic AI Assistant */}
-      <AgenticAiAssistant />
+      {/* Nexora AI Floating Bot Assistant (controlled from Settings) */}
+      {settings.aiAssistantEnabled !== false && <AgenticAiAssistant />}
     </div>
   );
 }

@@ -84,3 +84,24 @@ html.dark ::-webkit-scrollbar-thumb {
 ::-webkit-scrollbar-thumb:hover {
   background: #94a3b8;
 }
+
+/* Smooth floating animation for Nexora AI Bot button */
+@keyframes nx-bot-float {
+  0%,
+  100% {
+    transform: translateY(0px);
+    box-shadow: 0 12px 24px -6px rgba(15, 23, 42, 0.35);
+  }
+  50% {
+    transform: translateY(-6px);
+    box-shadow: 0 18px 30px -6px rgba(15, 23, 42, 0.45);
+  }
+}
+
+.nx-bot-float {
+  animation: nx-bot-float 3s ease-in-out infinite;
+}
+
+.nx-bot-float:hover {
+  animation-play-state: paused;
+}

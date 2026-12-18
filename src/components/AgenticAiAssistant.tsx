@@ -2,15 +2,15 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   Bot,
   Check,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
-  Copy,
   Cpu,
+  Copy,
   ExternalLink,
   FileText,
   Globe,
@@ -20,6 +20,7 @@ import {
   Send,
   Settings2,
   Sparkles,
+  Workflow,
   Wrench,
   X,
 } from "lucide-react";
@@ -79,12 +80,29 @@ interface ChatMessage {
   actionExecuted?: boolean;
 }
 
+const WELCOME_MESSAGE: ChatMessage = {
+  id: "welcome",
+  role: "assistant",
+  engine: "Nexora AI",
+  text: "Hello! I am **Nexora AI**. I can analyze your current web page to generate module-specific reports, open any module directly on command (e.g. *\"Open Asset Acquisition\"*), combine ERP records with real-world web knowledge, and draft notices or create work orders.",
+  links: [
+    { label: "Asset Master", href: "/modules/AssetMaster" },
+    { label: "Asset Acquisition", href: "/modules/AssetAcquisition" },
+    { label: "Employee Master", href: "/modules/EmployeeMaster" },
+  ],
+  suggestions: [
+    "Give report for this module",
+    "Open Asset Acquisition",
+    "Look up Bharat Fritz Werner & check AST-PUN-001",
+  ],
+};
+
 const STARTER_PROMPTS = [
-  "Show all ERP data summary & risks",
-  "Compare CAT-SWL with real-world Ind AS 38 & Sec. 32(1)(ii)",
-  "Look up Bharat Fritz Werner & check AST-PUN-001",
+  "Give report for this module",
+  "Open Asset Acquisition",
+  "Open Employee Master",
+  "Look up Thermax & check AST-BLR-012",
   "Draft renewal email for expiring insurance & warranty",
-  "Create work order for AST-PUN-009 crane inspection",
 ];
 
 function renderFormattedText(text: string) {
@@ -102,6 +120,7 @@ function renderFormattedText(text: string) {
 
 export function AgenticAiAssistant() {
   const pathname = usePathname() || "/dashboard";
+  const router = useRouter();
   const { activeTheme } = useTheme();
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
@@ -110,8 +129,14 @@ export function AgenticAiAssistant() {
   const [loading, setLoading] = useState(false);
   const [copiedId, setCopiedId] = useState("");
 
-  // Open-source AI Engine Config (100% Free Built-In, Ollama OSS, or OpenAI-Compatible OSS)
-  const [llmMode, setLlmMode] = useState<"builtin" | "ollama" | "openai_compatible">("builtin");
+  // AI Engine Config (Built-In, n8n Workflow Webhook, Ollama, Custom Endpoint)
+  const [llmMode, setLlmMode] = useState<
+    "builtin" | "n8n" | "ollama" | "openai_compatible"
+  >("builtin");
+  const [n8nWebhookUrl, setN8nWebhookUrl] = useState(
+    "http://localhost:5678/webhook/nexora-ai"
+  );
+  const [n8nAuthToken, setN8nAuthToken] = useState("");
   const [ollamaUrl, setOllamaUrl] = useState("http://127.0.0.1:11434");
   const [ollamaModel, setOllamaModel] = useState("llama3.2");
   const [openAiBaseUrl, setOpenAiBaseUrl] = useState("https://openrouter.ai/api/v1");
@@ -119,44 +144,35 @@ export function AgenticAiAssistant() {
   const [openAiApiKey, setOpenAiApiKey] = useState("");
 
   const [expandedTraceIds, setExpandedTraceIds] = useState<Record<string, boolean>>({});
+  const [messages, setMessages] = useState<ChatMessage[]>([WELCOME_MESSAGE]);
+
+  const scrollEndRef = useRef<HTMLDivElement>(null);
 
   const contextLabel = pathname.startsWith("/modules/")
     ? getModuleDisplayName(pathname.replace("/modules/", "").split("/")[0])
     : pathname === "/settings"
     ? "Settings"
-    : "SAP Fiori Dashboard";
-
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      id: "welcome",
-      role: "assistant",
-      engine: "NEXORA Meta-Style Open-Source Hybrid AI",
-      text: "Hi! Ask me anything like Meta AI — I combine **all 21 Asset Management ERP tables** with **live real-world web knowledge** (Wikipedia, DuckDuckGo, Indian Companies Act Schedule II, Income Tax Sec. 32 & Ind AS 38). I can also **draft emails/SOPs/memos** and **execute work orders or asset assignments**.",
-      links: [
-        { label: "Asset Master", href: "/modules/AssetMaster" },
-        { label: "Employee Master", href: "/modules/EmployeeMaster" },
-        { label: "Dep. & Amortisation", href: "/modules/AssetDepreciation" },
-      ],
-      suggestions: [
-        "Summarize this module",
-        "Look up Thermax Limited & check AST-BLR-012",
-        "Draft executive board summary of all ERP data",
-      ],
-    },
-  ]);
-
-  const scrollEndRef = useRef<HTMLDivElement>(null);
+    : "Dashboard";
 
   useEffect(() => {
     try {
-      const saved = localStorage.getItem("nexora_oss_ai_config");
+      const saved = localStorage.getItem("nexora_ai_engine_v2");
       if (saved) {
         const parsed = JSON.parse(saved);
         if (parsed.llmMode) setLlmMode(parsed.llmMode);
+        if (parsed.n8nWebhookUrl) setN8nWebhookUrl(parsed.n8nWebhookUrl);
         if (parsed.ollamaUrl) setOllamaUrl(parsed.ollamaUrl);
         if (parsed.ollamaModel) setOllamaModel(parsed.ollamaModel);
         if (parsed.openAiBaseUrl) setOpenAiBaseUrl(parsed.openAiBaseUrl);
         if (parsed.openAiModel) setOpenAiModel(parsed.openAiModel);
+      }
+      const savedMsgs = sessionStorage.getItem("nexora_ai_messages");
+      if (savedMsgs) {
+        const arr = JSON.parse(savedMsgs);
+        if (Array.isArray(arr) && arr.length > 0) setMessages(arr);
+      }
+      if (sessionStorage.getItem("nexora_ai_open") === "true") {
+        setOpen(true);
       }
     } catch {
       // Ignore storage error
@@ -166,15 +182,35 @@ export function AgenticAiAssistant() {
   useEffect(() => {
     try {
       localStorage.setItem(
-        "nexora_oss_ai_config",
-        JSON.stringify({ llmMode, ollamaUrl, ollamaModel, openAiBaseUrl, openAiModel })
+        "nexora_ai_engine_v2",
+        JSON.stringify({
+          llmMode,
+          n8nWebhookUrl,
+          ollamaUrl,
+          ollamaModel,
+          openAiBaseUrl,
+          openAiModel,
+        })
       );
     } catch {
       // Ignore storage error
     }
-  }, [llmMode, ollamaUrl, ollamaModel, openAiBaseUrl, openAiModel]);
+  }, [llmMode, n8nWebhookUrl, ollamaUrl, ollamaModel, openAiBaseUrl, openAiModel]);
 
   useEffect(() => {
+    try {
+      sessionStorage.setItem("nexora_ai_messages", JSON.stringify(messages.slice(-16)));
+    } catch {
+      // Ignore storage error
+    }
+  }, [messages]);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem("nexora_ai_open", String(open));
+    } catch {
+      // Ignore storage error
+    }
     if (open) {
       scrollEndRef.current?.scrollIntoView({ behavior: "smooth" });
     }
@@ -207,6 +243,8 @@ export function AgenticAiAssistant() {
           currentPath: pathname,
           history: historySnapshot,
           llmMode,
+          n8nWebhookUrl,
+          n8nAuthToken,
           ollamaUrl,
           ollamaModel,
           openAiBaseUrl,
@@ -218,7 +256,7 @@ export function AgenticAiAssistant() {
       const assistantMsg: ChatMessage = {
         id: `a-${Date.now()}`,
         role: "assistant",
-        engine: data.engine || "NEXORA Hybrid Open-Source AI",
+        engine: data.engine || "Nexora AI",
         text: data.reply || data.error || "No response returned.",
         steps: data.steps,
         cards: data.cards,
@@ -230,13 +268,19 @@ export function AgenticAiAssistant() {
         pendingActionLabel: data.pendingActionLabel,
       };
       setMessages((prev) => [...prev, assistantMsg]);
+
+      // Automatically open requested module/page when commanded
+      if (typeof data.navigateTo === "string" && data.navigateTo.startsWith("/")) {
+        router.push(data.navigateTo);
+      }
     } catch {
       setMessages((prev) => [
         ...prev,
         {
           id: `err-${Date.now()}`,
           role: "assistant",
-          text: "Could not reach the Agent API route. Please verify the app server is running.",
+          engine: "Nexora AI",
+          text: "Could not reach the Nexora AI service route. Please verify the app server is running.",
         },
       ]);
     } finally {
@@ -263,7 +307,7 @@ export function AgenticAiAssistant() {
         {
           id: `act-${Date.now()}`,
           role: "assistant",
-          engine: data.engine,
+          engine: data.engine || "Nexora AI",
           text: data.reply,
           steps: data.steps,
           links: data.links,
@@ -282,78 +326,54 @@ export function AgenticAiAssistant() {
   }
 
   function resetChat() {
-    setMessages((prev) => [prev[0]]);
+    setMessages([WELCOME_MESSAGE]);
+    sessionStorage.removeItem("nexora_ai_messages");
   }
 
   return (
     <>
-      {/* Meta-Style Floating Open-Source Agentic & Generative AI Launcher */}
+      {/* Floating Bot Button */}
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        aria-label="Open NEXORA Agentic AI"
-        title="NEXORA Agentic + Generative AI (Open Source & Free)"
-        style={{
-          background:
-            "linear-gradient(135deg, #0ea5e9 0%, #6366f1 50%, #ec4899 100%)",
-        }}
-        className="fixed bottom-5 right-5 z-40 group flex items-center gap-2 rounded-full pl-3 pr-4 py-2.5 text-white shadow-xl hover:scale-[1.04] transition cursor-pointer ring-2 ring-white/40 dark:ring-slate-900"
+        aria-label="Nexora AI"
+        title="Nexora AI"
+        style={{ background: activeTheme.background }}
+        className="nx-bot-float fixed bottom-5 right-5 z-40 flex h-14 w-14 items-center justify-center rounded-full text-white ring-2 ring-white/70 dark:ring-slate-800 hover:scale-105 transition cursor-pointer"
       >
-        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white/20">
-          <Sparkles className="h-3.5 w-3.5" />
-        </span>
-        <span className="text-xs font-bold tracking-wide hidden sm:inline">
-          Ask NEXORA AI
-        </span>
-        <span className="rounded-full bg-black/25 px-1.5 py-0.5 text-[9px] font-extrabold uppercase">
-          OSS
-        </span>
+        <Bot className="h-6 w-6" />
+        <span className="absolute -top-0.5 -right-0.5 h-3.5 w-3.5 rounded-full bg-emerald-400 ring-2 ring-white dark:ring-slate-900" />
       </button>
 
-      {/* Meta-Style Hybrid Agentic + Generative AI Workspace */}
+      {/* Nexora AI Assistant Drawer */}
       {open && (
         <div
-          className={`fixed bottom-20 right-4 sm:right-5 z-50 flex flex-col rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden dark:border-slate-700 dark:bg-slate-900 ${
+          className={`fixed bottom-22 right-4 sm:right-5 z-50 flex flex-col rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden dark:border-slate-700 dark:bg-slate-900 ${
             expanded
-              ? "w-[calc(100vw-2rem)] sm:w-[680px] h-[78vh]"
-              : "w-[calc(100vw-2rem)] sm:w-[450px] h-[590px]"
+              ? "w-[calc(100vw-2rem)] sm:w-[660px] h-[78vh]"
+              : "w-[calc(100vw-2rem)] sm:w-[440px] h-[575px]"
           } transition-[width,height] duration-200`}
         >
-          {/* Meta-Style Header */}
+          {/* Clean Header */}
           <div
-            style={{
-              background:
-                "linear-gradient(135deg, #0f172a 0%, #1e293b 40%, #4f46e5 100%)",
-            }}
+            style={{ background: activeTheme.background }}
             className="shrink-0 px-4 py-3 text-white flex items-center justify-between gap-2"
           >
             <div className="flex items-center gap-2.5 min-w-0">
-              <div
-                style={{
-                  background:
-                    "linear-gradient(135deg, #0ea5e9 0%, #8b5cf6 50%, #ec4899 100%)",
-                }}
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full p-0.5 shadow-md"
-              >
-                <div className="flex h-full w-full items-center justify-center rounded-full bg-slate-950/70">
-                  <Sparkles className="h-4 w-4 text-sky-300" />
-                </div>
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/20">
+                <Bot className="h-5 w-5" />
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
-                  <span className="text-xs font-bold truncate">
-                    NEXORA Meta-Style AI
-                  </span>
-                  <span className="rounded-full bg-emerald-500/25 border border-emerald-400/40 px-1.5 py-0.5 text-[9px] font-bold uppercase text-emerald-200">
-                    Open Source • Free
-                  </span>
+                  <span className="text-sm font-bold truncate">Nexora AI</span>
+                  {llmMode === "n8n" && (
+                    <span className="rounded-full bg-white/20 px-1.5 py-0.5 text-[9px] font-bold uppercase">
+                      n8n
+                    </span>
+                  )}
                 </div>
-                <div className="text-[10px] text-slate-300 truncate flex items-center gap-1.5">
-                  <span>All 21 ERP Modules + Real-World Web</span>
-                  <span>•</span>
-                  <span className="text-sky-300 font-semibold">
-                    {contextLabel}
-                  </span>
+                <div className="text-[10px] text-white/85 truncate">
+                  Page Context: <strong>{contextLabel}</strong>
                 </div>
               </div>
             </div>
@@ -362,7 +382,7 @@ export function AgenticAiAssistant() {
               <button
                 type="button"
                 onClick={() => setConfigOpen((v) => !v)}
-                title="Open-Source LLM & Web Engine Settings"
+                title="n8n & AI Engine Settings"
                 className="rounded-lg p-1.5 hover:bg-white/15 cursor-pointer"
               >
                 <Settings2 className="h-3.5 w-3.5" />
@@ -390,7 +410,7 @@ export function AgenticAiAssistant() {
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                aria-label="Close Agentic AI"
+                aria-label="Close Nexora AI"
                 className="rounded-lg p-1.5 hover:bg-white/15 cursor-pointer"
               >
                 <X className="h-4 w-4" />
@@ -398,34 +418,61 @@ export function AgenticAiAssistant() {
             </div>
           </div>
 
-          {/* Open-Source Engine Config Collapsible */}
+          {/* n8n & Engine Configuration Panel */}
           {configOpen && (
             <div className="shrink-0 border-b border-slate-200 bg-slate-50 p-3.5 text-xs space-y-2.5 dark:border-slate-800 dark:bg-slate-950/75">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 font-bold text-slate-800 dark:text-slate-100">
-                  <Cpu className="h-3.5 w-3.5 text-indigo-500" />
-                  <span>Open-Source Generative + Agentic Engine</span>
+                  {llmMode === "n8n" ? (
+                    <Workflow className="h-3.5 w-3.5 text-orange-500" />
+                  ) : (
+                    <Cpu className="h-3.5 w-3.5 text-sky-600" />
+                  )}
+                  <span>Nexora AI Optimization Engine</span>
                 </div>
                 <select
                   value={llmMode}
                   onChange={(e) =>
                     setLlmMode(
-                      e.target.value as "builtin" | "ollama" | "openai_compatible"
+                      e.target.value as
+                        | "builtin"
+                        | "n8n"
+                        | "ollama"
+                        | "openai_compatible"
                     )
                   }
                   className="rounded-md border border-slate-300 bg-white px-2 py-1 text-[11px] font-semibold dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                 >
-                  <option value="builtin">Built-In OSS Hybrid (Free, Zero Key)</option>
-                  <option value="ollama">Local Ollama (Llama 3.2 / Qwen 2.5)</option>
-                  <option value="openai_compatible">Open-Source API (OpenRouter Free / Groq)</option>
+                  <option value="builtin">Nexora AI Built-In Engine</option>
+                  <option value="n8n">n8n AI Workflow Webhook</option>
+                  <option value="ollama">Local Ollama LLM</option>
+                  <option value="openai_compatible">Custom AI Endpoint</option>
                 </select>
               </div>
               <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                Searches all <strong>21 ERP tables</strong> +{" "}
-                <strong>Wikipedia &amp; DuckDuckGo</strong> automatically. Choose
-                Built-In (free out of the box), Local Ollama, or any open-source
-                endpoint.
+                Analyzes any open module page for live reports, executes direct{" "}
+                <em>&quot;Open [Module]&quot;</em> commands, and optionally
+                routes queries through your <strong>n8n Webhook</strong>.
               </p>
+
+              {llmMode === "n8n" && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <input
+                    type="text"
+                    value={n8nWebhookUrl}
+                    onChange={(e) => setN8nWebhookUrl(e.target.value)}
+                    placeholder="http://localhost:5678/webhook/nexora-ai"
+                    className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  />
+                  <input
+                    type="password"
+                    value={n8nAuthToken}
+                    onChange={(e) => setN8nAuthToken(e.target.value)}
+                    placeholder="Optional n8n Bearer Token"
+                    className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  />
+                </div>
+              )}
 
               {llmMode === "ollama" && (
                 <div className="grid grid-cols-2 gap-2">
@@ -441,10 +488,10 @@ export function AgenticAiAssistant() {
                     onChange={(e) => setOllamaModel(e.target.value)}
                     className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                   >
-                    <option value="llama3.2">llama3.2 (Meta OSS)</option>
-                    <option value="qwen2.5">qwen2.5 (Alibaba OSS)</option>
-                    <option value="mistral">mistral (Apache 2.0)</option>
-                    <option value="gemma2">gemma2 (Google Open)</option>
+                    <option value="llama3.2">llama3.2</option>
+                    <option value="qwen2.5">qwen2.5</option>
+                    <option value="mistral">mistral</option>
+                    <option value="gemma2">gemma2</option>
                   </select>
                 </div>
               )}
@@ -455,21 +502,21 @@ export function AgenticAiAssistant() {
                     type="text"
                     value={openAiBaseUrl}
                     onChange={(e) => setOpenAiBaseUrl(e.target.value)}
-                    placeholder="https://openrouter.ai/api/v1"
+                    placeholder="Base URL"
                     className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-[11px] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                   />
                   <input
                     type="text"
                     value={openAiModel}
                     onChange={(e) => setOpenAiModel(e.target.value)}
-                    placeholder="meta-llama/llama-3.3-70b-instruct:free"
+                    placeholder="Model ID"
                     className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-[11px] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                   />
                   <input
                     type="password"
                     value={openAiApiKey}
                     onChange={(e) => setOpenAiApiKey(e.target.value)}
-                    placeholder="Optional free API key"
+                    placeholder="Optional API Key"
                     className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-[11px] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                   />
                 </div>
@@ -501,7 +548,10 @@ export function AgenticAiAssistant() {
                     }`}
                   >
                     {m.role === "assistant" && m.engine && (
-                      <div className="mb-1.5 flex flex-wrap items-center gap-1.5 text-[9px] font-bold uppercase tracking-wider text-indigo-600 dark:text-sky-400">
+                      <div
+                        style={{ color: activeTheme.primary }}
+                        className="mb-1.5 flex flex-wrap items-center gap-1.5 text-[9px] font-bold uppercase tracking-wider dark:text-rose-400"
+                      >
                         <Bot className="h-3 w-3" />
                         <span>{m.engine}</span>
                       </div>
@@ -511,85 +561,7 @@ export function AgenticAiAssistant() {
                       {m.role === "user" ? m.text : renderFormattedText(m.text)}
                     </div>
 
-                    {/* Generative Draft Card (Copyable Email / SOP / Memo) */}
-                    {m.draft && (
-                      <div className="mt-2.5 rounded-xl border border-indigo-200 bg-indigo-50/40 p-3 dark:border-indigo-900 dark:bg-indigo-950/30">
-                        <div className="flex items-center justify-between gap-2 mb-2">
-                          <div className="flex items-center gap-1.5 text-[11px] font-bold text-indigo-900 dark:text-indigo-200">
-                            <FileText className="h-3.5 w-3.5" />
-                            <span>{m.draft.title}</span>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleCopyDraft(m.id, m.draft!.content)
-                            }
-                            className="inline-flex items-center gap-1 rounded-md border border-indigo-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-indigo-700 hover:bg-indigo-50 dark:border-indigo-800 dark:bg-slate-800 dark:text-indigo-300 cursor-pointer"
-                          >
-                            {copiedId === m.id ? (
-                              <>
-                                <Check className="h-3 w-3 text-emerald-600" />
-                                <span>Copied</span>
-                              </>
-                            ) : (
-                              <>
-                                <Copy className="h-3 w-3" />
-                                <span>Copy Draft</span>
-                              </>
-                            )}
-                          </button>
-                        </div>
-                        <pre className="whitespace-pre-wrap font-sans text-[11px] text-slate-700 dark:text-slate-200 leading-relaxed bg-white/80 dark:bg-slate-900/70 rounded-lg p-2.5 border border-indigo-100 dark:border-slate-800">
-                          {m.draft.content}
-                        </pre>
-                      </div>
-                    )}
-
-                    {/* Tool Reasoning Trace */}
-                    {m.steps && m.steps.length > 0 && (
-                      <div className="mt-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setExpandedTraceIds((prev) => ({
-                              ...prev,
-                              [m.id]: !traceOpen,
-                            }))
-                          }
-                          className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 cursor-pointer"
-                        >
-                          {traceOpen ? (
-                            <ChevronDown className="h-3 w-3" />
-                          ) : (
-                            <ChevronRight className="h-3 w-3" />
-                          )}
-                          <Wrench className="h-3 w-3" />
-                          <span>
-                            Agent Tool Trace ({m.steps.length}{" "}
-                            {m.steps.length === 1 ? "tool" : "tools"})
-                          </span>
-                        </button>
-                        {traceOpen && (
-                          <div className="mt-1.5 space-y-1.5">
-                            {m.steps.map((s) => (
-                              <div
-                                key={s.step}
-                                className="rounded-lg bg-slate-50 p-2 text-[10px] border border-slate-200/70 dark:bg-slate-950/60 dark:border-slate-800"
-                              >
-                                <div className="font-mono font-bold text-emerald-700 dark:text-emerald-400">
-                                  #{s.step} {s.tool}({s.input})
-                                </div>
-                                <div className="text-slate-500 dark:text-slate-400 mt-0.5">
-                                  {s.summary}
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    {/* Structured ERP Insight Cards */}
+                    {/* Structured Module / ERP Cards */}
                     {m.cards &&
                       m.cards.map((card) => (
                         <div
@@ -617,12 +589,90 @@ export function AgenticAiAssistant() {
                         </div>
                       ))}
 
+                    {/* Copyable Draft / Module Report Card */}
+                    {m.draft && (
+                      <div className="mt-2.5 rounded-xl border border-slate-200 bg-slate-50/80 p-3 dark:border-slate-700 dark:bg-slate-950/50">
+                        <div className="flex items-center justify-between gap-2 mb-2">
+                          <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-800 dark:text-slate-100">
+                            <FileText className="h-3.5 w-3.5" />
+                            <span>{m.draft.title}</span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleCopyDraft(m.id, m.draft!.content)
+                            }
+                            className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer"
+                          >
+                            {copiedId === m.id ? (
+                              <>
+                                <Check className="h-3 w-3 text-emerald-600" />
+                                <span>Copied</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="h-3 w-3" />
+                                <span>Copy Report</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                        <pre className="whitespace-pre-wrap font-sans text-[11px] text-slate-700 dark:text-slate-200 leading-relaxed bg-white/90 dark:bg-slate-900/70 rounded-lg p-2.5 border border-slate-200/80 dark:border-slate-800">
+                          {m.draft.content}
+                        </pre>
+                      </div>
+                    )}
+
+                    {/* Tool Reasoning Trace */}
+                    {m.steps && m.steps.length > 0 && (
+                      <div className="mt-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedTraceIds((prev) => ({
+                              ...prev,
+                              [m.id]: !traceOpen,
+                            }))
+                          }
+                          className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 cursor-pointer"
+                        >
+                          {traceOpen ? (
+                            <ChevronDown className="h-3 w-3" />
+                          ) : (
+                            <ChevronRight className="h-3 w-3" />
+                          )}
+                          <Wrench className="h-3 w-3" />
+                          <span>
+                            Agent Trace ({m.steps.length}{" "}
+                            {m.steps.length === 1 ? "step" : "steps"})
+                          </span>
+                        </button>
+                        {traceOpen && (
+                          <div className="mt-1.5 space-y-1.5">
+                            {m.steps.map((s) => (
+                              <div
+                                key={s.step}
+                                className="rounded-lg bg-slate-50 p-2 text-[10px] border border-slate-200/70 dark:bg-slate-950/60 dark:border-slate-800"
+                              >
+                                <div className="font-mono font-bold text-emerald-700 dark:text-emerald-400">
+                                  #{s.step} {s.tool}({s.input})
+                                </div>
+                                <div className="text-slate-500 dark:text-slate-400 mt-0.5">
+                                  {s.summary}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
                     {/* Real-World Web Citations */}
                     {m.webSources && m.webSources.length > 0 && (
                       <div className="mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
                         <div className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-sky-600 dark:text-sky-400 mb-1.5">
                           <Globe className="h-3 w-3" />
-                          <span>Real-World Web Sources</span>
+                          <span>Real-World Sources</span>
                         </div>
                         <div className="flex flex-wrap gap-1.5">
                           {m.webSources.map((ws) => (
@@ -670,7 +720,6 @@ export function AgenticAiAssistant() {
                           <Link
                             key={`${lnk.href}-${lnk.label}`}
                             href={lnk.href}
-                            onClick={() => setOpen(false)}
                             className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[10px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                           >
                             <span>{lnk.label}</span>
@@ -681,7 +730,7 @@ export function AgenticAiAssistant() {
                     )}
                   </div>
 
-                  {/* Meta-Style Follow-Up Suggestions */}
+                  {/* Follow-Up Suggestion Chips */}
                   {m.role === "assistant" &&
                     m.suggestions &&
                     m.suggestions.length > 0 && (
@@ -692,9 +741,9 @@ export function AgenticAiAssistant() {
                             type="button"
                             onClick={() => sendQuery(sug)}
                             disabled={loading}
-                            className="rounded-full border border-indigo-200 bg-white px-2.5 py-1 text-[10px] font-semibold text-indigo-700 hover:bg-indigo-50 dark:border-indigo-900 dark:bg-slate-900 dark:text-sky-300 dark:hover:bg-slate-800 cursor-pointer"
+                            className="rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[10px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 cursor-pointer"
                           >
-                            ✨ {sug}
+                            {sug}
                           </button>
                         ))}
                       </div>
@@ -705,10 +754,8 @@ export function AgenticAiAssistant() {
 
             {loading && (
               <div className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-[11px] text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
-                <Sparkles className="h-3.5 w-3.5 animate-pulse text-indigo-500" />
-                <span>
-                  Querying 21 ERP tables + live real-world web sources...
-                </span>
+                <Sparkles className="h-3.5 w-3.5 animate-pulse text-amber-500" />
+                <span>Nexora AI is analyzing {contextLabel}...</span>
               </div>
             )}
             <div ref={scrollEndRef} />
@@ -741,16 +788,13 @@ export function AgenticAiAssistant() {
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder={`Ask NEXORA AI about ${contextLabel} or real-world rules...`}
-              className="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+              placeholder={`Ask Nexora AI ("Give report" or "Open Asset Acquisition")...`}
+              className="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 outline-none focus:border-[#7a1818] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
             />
             <button
               type="submit"
               disabled={loading || !input.trim()}
-              style={{
-                background:
-                  "linear-gradient(135deg, #0ea5e9 0%, #6366f1 60%, #ec4899 100%)",
-              }}
+              style={{ background: activeTheme.background }}
               aria-label="Send prompt"
               className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-white shadow-sm hover:opacity-90 disabled:opacity-50 cursor-pointer"
             >

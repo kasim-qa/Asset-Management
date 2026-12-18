@@ -5,9 +5,12 @@ import {
   getModuleDisplayName,
 } from "@/lib/asset-modules";
 import {
+  buildModuleSpecificReport,
   extractEntityReferences,
   generateErpDraft,
   loadFullErpDataset,
+  resolveModuleFromText,
+  resolveNavigationCommand,
   searchAcrossAllErpTables,
   type GeneratedDraft,
   type HistoryItem,
@@ -48,7 +51,9 @@ interface AgentRequestBody {
   message: string;
   currentPath?: string;
   history?: HistoryItem[];
-  llmMode?: "builtin" | "ollama" | "openai_compatible";
+  llmMode?: "builtin" | "n8n" | "ollama" | "openai_compatible";
+  n8nWebhookUrl?: string;
+  n8nAuthToken?: string;
   ollamaUrl?: string;
   ollamaModel?: string;
   openAiBaseUrl?: string;
@@ -62,14 +67,61 @@ interface AgentRequestBody {
 }
 
 function buildSystemPrompt(groundedJson: string): string {
-  return `You are NEXORA Meta-Style Agentic & Generative AI for Asset Management (India).
+  return `You are Nexora AI, an intelligent assistant for Asset Management (India).
 Capabilities:
-- You have LIVE grounded data from all 21 internal ERP Asset Management modules AND live real-world web sources (Wikipedia, DuckDuckGo, Indian Companies Act Schedule II, Income Tax Act Sec. 32, Ind AS 16 / Ind AS 38, GST/HSN/SAC).
-- Answer conversationally like Meta AI: clear, concise, helpful, combining internal numbers with real-world context.
-- Never invent internal IDs, amounts, or policy numbers—cite only facts from the Grounded Context JSON below.
+- You have LIVE grounded data from all internal ERP modules, page-specific module analytics, AND real-world web sources (Wikipedia, DuckDuckGo, Indian Companies Act Schedule II, Income Tax Act Sec. 32, Ind AS 16 / Ind AS 38, GST/HSN/SAC).
+- Answer concisely and accurately using only facts from the Grounded Context JSON below.
 
 Grounded Context:
 ${groundedJson}`;
+}
+
+async function tryN8nWorkflow(
+  body: AgentRequestBody,
+  payload: Record<string, unknown>
+): Promise<{
+  reply?: string;
+  navigateTo?: string;
+  cards?: AgentStructuredCard[];
+  suggestions?: string[];
+  label: string;
+} | null> {
+  const url = body.n8nWebhookUrl?.trim();
+  if (!url) return null;
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10000);
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+    };
+    if (body.n8nAuthToken?.trim()) {
+      headers.Authorization = `Bearer ${body.n8nAuthToken.trim()}`;
+    }
+    const res = await fetch(url, {
+      method: "POST",
+      headers,
+      signal: controller.signal,
+      body: JSON.stringify(payload),
+    });
+    clearTimeout(timer);
+    if (!res.ok) return null;
+    const raw = await res.json();
+    const item = Array.isArray(raw) ? raw[0] : raw;
+    const replyText =
+      item?.reply ?? item?.output ?? item?.text ?? item?.answer ?? item?.message;
+    if (typeof replyText === "string" && replyText.trim()) {
+      return {
+        reply: replyText.trim(),
+        navigateTo: typeof item?.navigateTo === "string" ? item.navigateTo : undefined,
+        cards: Array.isArray(item?.cards) ? item.cards : undefined,
+        suggestions: Array.isArray(item?.suggestions) ? item.suggestions : undefined,
+        label: "Nexora AI • n8n Workflow",
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 async function tryExternalOpenSourceLlm(
@@ -78,7 +130,7 @@ async function tryExternalOpenSourceLlm(
   userMessage: string
 ): Promise<{ text: string; label: string } | null> {
   const mode = body.llmMode ?? "builtin";
-  if (mode === "builtin") return null;
+  if (mode === "builtin" || mode === "n8n") return null;
 
   const historyMessages = (body.history ?? []).slice(-6).map((h) => ({
     role: h.role,
@@ -109,7 +161,7 @@ async function tryExternalOpenSourceLlm(
       const data = await res.json();
       const content = data?.message?.content;
       if (typeof content === "string" && content.trim()) {
-        return { text: content.trim(), label: `Ollama OSS (${model}) + Live ERP & Web` };
+        return { text: content.trim(), label: `Nexora AI • Ollama (${model})` };
       }
       return null;
     }
@@ -134,7 +186,7 @@ async function tryExternalOpenSourceLlm(
       const data = await res.json();
       const content = data?.choices?.[0]?.message?.content;
       if (typeof content === "string" && content.trim()) {
-        return { text: content.trim(), label: `Open-Source LLM (${model}) + Live ERP & Web` };
+        return { text: content.trim(), label: `Nexora AI • ${model}` };
       }
       return null;
     }
@@ -157,7 +209,7 @@ export async function POST(req: NextRequest) {
       const { targetTable, payload, type } = body.confirmAction;
       const created = await createTableRecord(targetTable, payload);
       return NextResponse.json({
-        engine: "NEXORA Agentic AI (Autonomous Write + Audit)",
+        engine: "Nexora AI",
         reply:
           type === "create_work_order"
             ? `Created Maintenance Work Order **${String(created.row.work_order_no ?? "")}** for **${String(created.row.asset_tag ?? "")}** assigned to **${String(created.row.assigned_to ?? "")}** and logged it to Asset Audit Log.`
@@ -179,7 +231,7 @@ export async function POST(req: NextRequest) {
         ],
         cards: [],
         webSources: [],
-        suggestions: ["Show updated portfolio summary", "Audit pending compliance alerts"],
+        suggestions: ["Analyze this module report", "Audit pending compliance alerts"],
       });
     }
 
@@ -197,8 +249,38 @@ export async function POST(req: NextRequest) {
     let draft: GeneratedDraft | undefined;
     let pendingAction: AgentRequestBody["confirmAction"] | undefined;
     let pendingActionLabel = "";
+    let navigateTo: string | undefined;
 
-    // Step 1: Load ALL 21+ ERP Tables & Dashboard Metrics in parallel
+    // 1. Direct Module / Page Navigation Command ("open asset acquisition", "open employee master", etc.)
+    const wantsOpenPage = resolveNavigationCommand(message);
+    const wantsCreateSomething =
+      q.includes("work order") && (q.includes("create") || q.includes("raise") || q.includes("log"));
+    if (wantsOpenPage && !wantsCreateSomething && !q.includes("report") && !q.includes("analyse") && !q.includes("analyze")) {
+      navigateTo = wantsOpenPage.href;
+      steps.push({
+        step: 1,
+        tool: "navigate_to_module",
+        input: wantsOpenPage.href,
+        status: "completed",
+        summary: `Opened ${wantsOpenPage.label} (${wantsOpenPage.href}).`,
+      });
+      return NextResponse.json({
+        engine: "Nexora AI",
+        reply: `Opening **${wantsOpenPage.label}** (\`${wantsOpenPage.href}\`) for you now.`,
+        navigateTo,
+        steps,
+        cards: [],
+        links: [{ label: `Open ${wantsOpenPage.label}`, href: wantsOpenPage.href }],
+        webSources: [],
+        suggestions: [
+          `Give report for ${wantsOpenPage.label}`,
+          "Open Employee Master",
+          "Open Depreciation & Amortisation",
+        ],
+      });
+    }
+
+    // 2. Load ALL ERP Tables & Dashboard Metrics
     const [dataset, summary] = await Promise.all([
       loadFullErpDataset(),
       getDashboardSummary(),
@@ -211,12 +293,51 @@ export async function POST(req: NextRequest) {
     const { matchedAsset, matchedEmployee, matchedCategory, currentModuleId } =
       extractEntityReferences(message, history, currentPath, dataset);
 
-    // Step 2: Determine whether to combine Real-World Web Info
+    // 3. Particular Module / Web Page Report Analysis
+    const explicitReportModule = resolveModuleFromText(message);
+    const wantsModuleReport =
+      q.includes("report") ||
+      q.includes("analyse") ||
+      q.includes("analyze") ||
+      q.includes("this web page") ||
+      q.includes("this page") ||
+      q.includes("this module");
+
+    const targetReportModuleId =
+      explicitReportModule?.id ||
+      (wantsModuleReport && currentModuleId ? currentModuleId : undefined);
+
+    let moduleReportPayload: ReturnType<typeof buildModuleSpecificReport> | undefined;
+
+    if (wantsModuleReport && targetReportModuleId) {
+      moduleReportPayload = buildModuleSpecificReport(targetReportModuleId, dataset);
+      steps.push({
+        step: steps.length + 1,
+        tool: "analyze_module_webpage",
+        input: targetReportModuleId,
+        status: "completed",
+        summary: `Analyzed ${moduleReportPayload.moduleName} (${(dataset[targetReportModuleId] ?? []).length} live rows on web page).`,
+      });
+      replyParts.push(moduleReportPayload.summaryText);
+      cards.push(moduleReportPayload.reportCard);
+      draft = moduleReportPayload.copyableReport;
+      links.push({
+        label: `Open ${moduleReportPayload.moduleName}`,
+        href: `/modules/${targetReportModuleId}`,
+      });
+      suggestions.push(
+        `Open ${moduleReportPayload.moduleName}`,
+        "Check compliance & renewal alerts",
+        "Give report for Asset Master"
+      );
+    }
+
+    // 4. Determine whether to combine Real-World Web Info
     const isRealWorldQuery =
       q.includes("real world") ||
       q.includes("real-world") ||
       q.includes("internet") ||
-      q.includes("web") ||
+      q.includes("web search") ||
       q.includes("wikipedia") ||
       q.includes("compare") ||
       q.includes("standard") ||
@@ -238,7 +359,7 @@ export async function POST(req: NextRequest) {
       q.includes("siemens") ||
       q.includes("benchmark");
 
-    // Step 3: Generative Drafting Request?
+    // 5. Generative Drafting Request
     const wantsDraft =
       q.includes("draft") ||
       q.includes("write an email") ||
@@ -251,7 +372,7 @@ export async function POST(req: NextRequest) {
       q.includes("board summary") ||
       q.includes("executive summary");
 
-    // Step 4: Write Action Proposals (Create Work Order / Assign Asset)
+    // 6. Write Action Proposals (Create Work Order / Assign Asset)
     const wantsCreateWo =
       (q.includes("create") || q.includes("open") || q.includes("raise") || q.includes("log")) &&
       (q.includes("work order") || q.includes("repair") || q.includes("ticket"));
@@ -261,7 +382,6 @@ export async function POST(req: NextRequest) {
       (matchedAsset || q.includes("ast-")) &&
       (matchedEmployee || q.includes("emp-"));
 
-    // Run real-world search only when asked or when real-world context adds genuine value
     const internalOnlyHints = [
       "portfolio",
       "all erp data",
@@ -274,10 +394,14 @@ export async function POST(req: NextRequest) {
       "assign asset",
       "create work order",
       "pending approval",
+      "this page",
+      "this web page",
+      "this module",
     ];
     const shouldQueryWeb =
       isRealWorldQuery ||
-      (!wantsDraft &&
+      (!wantsModuleReport &&
+        !wantsDraft &&
         !wantsCreateWo &&
         !wantsAssign &&
         !internalOnlyHints.some((k) => q.includes(k)));
@@ -371,7 +495,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Generative Document / Email / SOP Drafting
-    if (wantsDraft) {
+    if (wantsDraft && !wantsModuleReport) {
       draft = generateErpDraft(message, dataset, matchedAsset, matchedEmployee);
       steps.push({
         step: steps.length + 1,
@@ -381,20 +505,21 @@ export async function POST(req: NextRequest) {
         summary: `Generated "${draft.title}" grounded with live INR costs, dates, and statutory compliance terms.`,
       });
       replyParts.push(
-        `I generated **${draft.title}** using live data from your ERP database. You can copy and send it directly below.`
+        `Generated **${draft.title}** using live data from your ERP database. You can copy and send it below.`
       );
-      suggestions.push("Create a work order from this", "Check related compliance alerts");
+      suggestions.push("Open Asset Insurance", "Check compliance alerts");
     }
 
-    // Depreciation / Amortisation Calculation Engine
+    // Depreciation / Amortisation Calculation Engine (skip duplicate if user specifically asked for module report without calculate)
     if (
-      q.includes("depreciation") ||
-      q.includes("amortisation") ||
-      q.includes("amortization") ||
-      q.includes("slm") ||
-      q.includes("wdv") ||
-      q.includes("ind as 38") ||
-      q.includes("calculate")
+      !wantsModuleReport &&
+      (q.includes("depreciation") ||
+        q.includes("amortisation") ||
+        q.includes("amortization") ||
+        q.includes("slm") ||
+        q.includes("wdv") ||
+        q.includes("ind as 38") ||
+        q.includes("calculate"))
     ) {
       const targetAsset =
         matchedAsset ??
@@ -470,63 +595,42 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // Current Module Summarization (Meta-AI contextual awareness!)
-    if (
-      currentModuleId &&
-      (q.includes("this module") || q.includes("this page") || q.includes("here") || q.includes("summarize this"))
-    ) {
-      const modRows = dataset[currentModuleId] ?? [];
-      const modMeta = ASSET_MODULES.find((m) => m.id === currentModuleId);
-      const totalVal =
-        modMeta?.metricMode === "currency" && modMeta.metricField
-          ? modRows.reduce((s, r) => s + Number(r[modMeta.metricField!] || 0), 0)
-          : 0;
-      steps.push({
-        step: steps.length + 1,
-        tool: "inspect_active_module",
-        input: currentModuleId,
-        status: "completed",
-        summary: `Inspected ${modRows.length} live records in ${getModuleDisplayName(currentModuleId)}.`,
-      });
-      replyParts.push(
-        `You are viewing **${getModuleDisplayName(currentModuleId)}**, which currently holds **${modRows.length} record(s)**${totalVal > 0 ? ` totaling **${formatINR(totalVal)}**` : ""}.`
-      );
-    }
+    // Cross-21-Module Search when not a dedicated module report
+    if (!wantsModuleReport && !wantsCreateWo && !wantsAssign) {
+      const crossMatches = searchAcrossAllErpTables(dataset, message, 6);
+      if (crossMatches.length > 0) {
+        steps.push({
+          step: steps.length + 1,
+          tool: "search_all_erp_modules",
+          input: `${Object.keys(dataset).length} tables queried`,
+          status: "completed",
+          summary: `Matched ${crossMatches.length} record(s) across ${Array.from(new Set(crossMatches.map((m) => m.tableDisplayName))).join(", ")}.`,
+        });
 
-    // Full Cross-21-Module Search (handles GL accounts, POs, invoices, vendors, transfers, disposals, audit logs, locations)
-    const crossMatches = searchAcrossAllErpTables(dataset, message, 6);
-    if (crossMatches.length > 0 && !wantsCreateWo && !wantsAssign) {
-      steps.push({
-        step: steps.length + 1,
-        tool: "search_all_21_erp_modules",
-        input: `${Object.keys(dataset).length} tables queried`,
-        status: "completed",
-        summary: `Matched ${crossMatches.length} record(s) across ${Array.from(new Set(crossMatches.map((m) => m.tableDisplayName))).join(", ")}.`,
-      });
+        if (replyParts.length === 0 && !matchedAsset && !matchedEmployee) {
+          replyParts.push(
+            `Found **${crossMatches.length}** matching ERP record(s) across your database:`
+          );
+        }
 
-      if (replyParts.length === 0 && !matchedAsset && !matchedEmployee) {
-        replyParts.push(
-          `Found **${crossMatches.length}** matching ERP record(s) across your database:`
-        );
-      }
+        cards.push({
+          title: "Internal ERP Cross-Module Matches",
+          rows: crossMatches.slice(0, 5).map((m) => ({
+            label: m.tableDisplayName,
+            value: m.snippet,
+          })),
+        });
 
-      cards.push({
-        title: "Internal ERP Cross-Module Matches",
-        rows: crossMatches.slice(0, 5).map((m) => ({
-          label: m.tableDisplayName,
-          value: m.snippet,
-        })),
-      });
-
-      for (const m of crossMatches.slice(0, 2)) {
-        if (!links.some((l) => l.href.startsWith(`/modules/${m.table}`))) {
-          links.push({ label: `Open ${m.tableDisplayName}`, href: `/modules/${m.table}` });
+        for (const m of crossMatches.slice(0, 2)) {
+          if (!links.some((l) => l.href.startsWith(`/modules/${m.table}`))) {
+            links.push({ label: `Open ${m.tableDisplayName}`, href: `/modules/${m.table}` });
+          }
         }
       }
     }
 
     // Employee Master 360 Lookup
-    if (matchedEmployee && !wantsCreateWo && !wantsAssign && !wantsDraft) {
+    if (matchedEmployee && !wantsModuleReport && !wantsCreateWo && !wantsAssign && !wantsDraft) {
       const empId = String(matchedEmployee.employee_id ?? "");
       const empNameLower = String(matchedEmployee.employee_name ?? "").toLowerCase();
       const empAsn = (dataset.AssetAssignment ?? []).filter(
@@ -559,14 +663,15 @@ export async function POST(req: NextRequest) {
 
     // Compliance & Risk Audit Scan
     if (
-      q.includes("alert") ||
-      q.includes("expir") ||
-      q.includes("insurance") ||
-      q.includes("warranty") ||
-      q.includes("approval") ||
-      q.includes("pending") ||
-      q.includes("audit") ||
-      q.includes("risk")
+      !wantsModuleReport &&
+      (q.includes("alert") ||
+        q.includes("expir") ||
+        q.includes("insurance") ||
+        q.includes("warranty") ||
+        q.includes("approval") ||
+        q.includes("pending") ||
+        q.includes("audit") ||
+        q.includes("risk"))
     ) {
       const insDue = (dataset.AssetInsurance ?? []).filter((i) =>
         String(i.status ?? "").toLowerCase().match(/renewal|expir/)
@@ -602,23 +707,22 @@ export async function POST(req: NextRequest) {
         tool: "search_real_world_web",
         input: webResult.query,
         status: "completed",
-        summary: `Retrieved ${webResult.sources.length} real-world reference(s) (${Array.from(
-          new Set(webResult.sources.map((s) => s.provider))
-        ).join(", ")}).`,
+        summary: `Retrieved ${webResult.sources.length} real-world reference(s).`,
       });
       replyParts.push(
         `**Real-World Context (${Array.from(new Set(webResult.sources.map((s) => s.provider))).join(" + ")}):**\n${webResult.synthesizedSummary}`
       );
     }
 
-    // Portfolio Snapshot if user asked for summary / all data or fallback
+    // Portfolio Snapshot fallback
     if (
-      q.includes("all data") ||
-      q.includes("all erp data") ||
-      q.includes("full status") ||
-      q.includes("portfolio") ||
-      (q.includes("summary") && !wantsDraft) ||
-      replyParts.length === 0
+      !wantsModuleReport &&
+      (q.includes("all data") ||
+        q.includes("all erp data") ||
+        q.includes("full status") ||
+        q.includes("portfolio") ||
+        (q.includes("summary") && !wantsDraft) ||
+        replyParts.length === 0)
     ) {
       const totalRecordsAcrossAllTables = Object.values(dataset).reduce(
         (s, list) => s + list.length,
@@ -655,47 +759,85 @@ export async function POST(req: NextRequest) {
     }
 
     if (suggestions.length === 0) {
-      if (matchedAsset) {
-        const tag = String(matchedAsset.asset_tag);
+      if (currentModuleId) {
+        const curName = getModuleDisplayName(currentModuleId);
         suggestions.push(
-          `Calculate depreciation/amortisation for ${tag}`,
-          `Draft maintenance SOP for ${tag}`,
-          `Compare ${String(matchedAsset.manufacturer ?? "asset")} with real-world India rules`
+          `Give report for ${curName}`,
+          "Open Asset Acquisition",
+          "Open Employee Master"
         );
       } else {
         suggestions.push(
-          "Compare CAT-SWL with real-world Ind AS 38 & Sec. 32(1)(ii)",
-          "Draft executive board summary of all ERP data",
-          "Look up Thermax Limited & check AST-BLR-012"
+          "Give report for Asset Master",
+          "Open Asset Acquisition",
+          "Look up Bharat Fritz Werner & check AST-PUN-001"
         );
       }
     }
 
     let finalReply = replyParts.join("\n\n");
-    let engineLabel = "NEXORA Meta-Style Open-Source Hybrid Agent (ERP + Web)";
+    let engineLabel = "Nexora AI";
 
     const groundedPayload = JSON.stringify({
-      matchedAsset: matchedAsset ? { asset_tag: matchedAsset.asset_tag, asset_name: matchedAsset.asset_name, manufacturer: matchedAsset.manufacturer, current_book_value_inr: matchedAsset.current_book_value_inr } : null,
-      matchedEmployee: matchedEmployee ? { employee_id: matchedEmployee.employee_id, employee_name: matchedEmployee.employee_name, department: matchedEmployee.department } : null,
+      activeModuleId: currentModuleId || null,
+      moduleReport: moduleReportPayload?.reportCard || null,
+      matchedAsset: matchedAsset
+        ? {
+            asset_tag: matchedAsset.asset_tag,
+            asset_name: matchedAsset.asset_name,
+            manufacturer: matchedAsset.manufacturer,
+            current_book_value_inr: matchedAsset.current_book_value_inr,
+          }
+        : null,
+      matchedEmployee: matchedEmployee
+        ? {
+            employee_id: matchedEmployee.employee_id,
+            employee_name: matchedEmployee.employee_name,
+            department: matchedEmployee.department,
+          }
+        : null,
       cards,
       webSources,
-      draft: draft ? { title: draft.title } : null,
       computedSummary: finalReply,
     });
 
-    if (body.llmMode && body.llmMode !== "builtin" && !pendingAction) {
+    // Optional n8n AI Workflow Orchestration
+    if (body.llmMode === "n8n" && !pendingAction) {
+      const n8nResult = await tryN8nWorkflow(body, {
+        message,
+        currentPath,
+        activeModuleId: currentModuleId || null,
+        moduleReport: moduleReportPayload || null,
+        erpContext: JSON.parse(groundedPayload),
+        history,
+      });
+      if (n8nResult) {
+        if (n8nResult.reply) finalReply = n8nResult.reply;
+        if (n8nResult.navigateTo) navigateTo = n8nResult.navigateTo;
+        if (n8nResult.cards) cards.push(...n8nResult.cards);
+        if (n8nResult.suggestions) suggestions.splice(0, suggestions.length, ...n8nResult.suggestions);
+        engineLabel = n8nResult.label;
+      } else {
+        engineLabel = "Nexora AI (n8n offline — built-in workflow active)";
+      }
+    } else if (
+      body.llmMode &&
+      body.llmMode !== "builtin" &&
+      !pendingAction
+    ) {
       const llmReply = await tryExternalOpenSourceLlm(body, groundedPayload, message);
       if (llmReply) {
         finalReply = llmReply.text;
         engineLabel = llmReply.label;
       } else {
-        engineLabel = "NEXORA Hybrid Agent (External LLM unreachable — built-in OSS active)";
+        engineLabel = "Nexora AI (external model unreachable — built-in active)";
       }
     }
 
     return NextResponse.json({
       engine: engineLabel,
       reply: finalReply,
+      navigateTo,
       steps,
       cards,
       links: links.slice(0, 4),
