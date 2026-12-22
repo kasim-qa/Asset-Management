@@ -260,6 +260,7 @@ export async function POST(req: NextRequest) {
       | { type: "set_theme_mode"; darkMode: boolean }
       | { type: "set_color_theme"; colorThemeId: string }
       | { type: "set_language"; language: "en" | "ta" | "hi" | "ml" }
+      | { type: "set_fullscreen"; fullscreen: boolean }
       | undefined;
     let csvDownload:
       | { filename: string; content: string; rowCount: number; moduleName: string }
@@ -334,6 +335,34 @@ export async function POST(req: NextRequest) {
           links: [],
           webSources: [],
           suggestions: ["Change to dark theme", "Change to light mode", "Back to dashboard"],
+        });
+      }
+      if (prefCmd.type === "set_fullscreen") {
+        uiAction = { type: "set_fullscreen", fullscreen: prefCmd.fullscreen };
+        steps.push({
+          step: 1,
+          tool: "set_fullscreen",
+          input: prefCmd.fullscreen ? "enter" : "exit",
+          status: "completed",
+          summary: prefCmd.fullscreen
+            ? "Entered Full Screen mode."
+            : "Exited Full Screen mode.",
+        });
+        return NextResponse.json({
+          engine: "Nexora AI",
+          reply: prefCmd.fullscreen
+            ? "Entered **Full Screen** mode."
+            : "Exited **Full Screen** mode.",
+          uiAction,
+          steps,
+          cards: [],
+          links: [],
+          webSources: [],
+          suggestions: [
+            prefCmd.fullscreen ? "Exit screen" : "Full screen",
+            "Change to dark theme",
+            "Back to dashboard",
+          ],
         });
       }
       if (prefCmd.type === "set_language") {

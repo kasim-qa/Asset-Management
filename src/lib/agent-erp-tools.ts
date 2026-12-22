@@ -563,6 +563,10 @@ export function hasSuspiciousExcessiveTypo(text: string): boolean {
     "apply",
     "back",
     "return",
+    "enter",
+    "exit",
+    "leave",
+    "close",
   ];
   const allModuleWords = new Set<string>([
     "settings",
@@ -591,6 +595,9 @@ export function hasSuspiciousExcessiveTypo(text: string): boolean {
     "red",
     "purple",
     "maroon",
+    "full",
+    "fullscreen",
+    "normal",
     "app",
     "ui",
     "web",
@@ -644,6 +651,7 @@ export type UiPreferenceCommand =
   | { type: "set_language"; language: "en" | "ta" | "hi" | "ml"; label: string; unrecognized?: false }
   | { type: "set_theme_mode"; darkMode: boolean; label: string; unrecognized?: false }
   | { type: "set_color_theme"; colorThemeId: string; label: string; unrecognized?: false }
+  | { type: "set_fullscreen"; fullscreen: boolean; label: string; unrecognized?: false }
   | { unrecognized: true };
 
 const PREF_COMMAND_VERBS = [
@@ -870,6 +878,54 @@ export function resolveUiPreferenceCommand(text: string): UiPreferenceCommand | 
       type: "set_language",
       language: matchedLang.code,
       label: matchedLang.label,
+    };
+  }
+
+  // 1.5. Full Screen / Exit Screen intent ("full screen", "exit screen", "exit full screen", 1-2 typos allowed)
+  const hasScreenWord = Boolean(findFuzzyVerb(tokens, ["screen"]));
+  const hasFullscreenToken = Boolean(findFuzzyVerb(tokens, ["fullscreen"]));
+  const hasFullWord = tokens.some(
+    (t) =>
+      t !== "all" &&
+      t !== "file" &&
+      t !== "fill" &&
+      isFuzzyKeywordMatch(t, "full").matched
+  );
+  const hasExitFsWord = tokens.some(
+    (t) =>
+      t !== "edit" &&
+      (isFuzzyKeywordMatch(t, "exit").matched ||
+        isFuzzyKeywordMatch(t, "leave").matched ||
+        isFuzzyKeywordMatch(t, "close").matched ||
+        isFuzzyKeywordMatch(t, "normal").matched)
+  );
+  const hasFullscreenIntent = Boolean(
+    hasFullscreenToken || (hasScreenWord && (hasFullWord || hasExitFsWord))
+  );
+  if (hasFullscreenIntent) {
+    const allowedWords = new Set<string>([
+      ...PREF_COMMAND_VERBS,
+      "open",
+      "enter",
+      "exit",
+      "leave",
+      "close",
+      "normal",
+      "full",
+      "screen",
+      "fullscreen",
+      "mode",
+    ]);
+    for (const tok of tokens) {
+      if (PREF_ALLOWED_FILLERS.has(tok)) continue;
+      const ok = Array.from(allowedWords).some((w) => isFuzzyKeywordMatch(tok, w).matched);
+      if (!ok) return { unrecognized: true };
+    }
+    const wantsFullscreen = !(hasExitFsWord || (isOffWord && !isOnWord));
+    return {
+      type: "set_fullscreen",
+      fullscreen: wantsFullscreen,
+      label: wantsFullscreen ? "Full Screen" : "Exit Full Screen",
     };
   }
 

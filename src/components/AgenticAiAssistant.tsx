@@ -19,10 +19,13 @@ import {
   Send,
   Settings2,
   Sparkles,
+  Volume2,
+  VolumeX,
   Workflow,
   Wrench,
   X,
 } from "lucide-react";
+import { speakNexoraReply, stopNexoraVoice } from "@/lib/nexora-voice";
 
 function NexoraAiStarsIcon({
   className = "h-5 w-5",
@@ -162,13 +165,16 @@ function renderFormattedText(text: string) {
 export function AgenticAiAssistant() {
   const pathname = usePathname() || "/dashboard";
   const router = useRouter();
-  const { activeTheme, setDarkMode, updateSettings } = useTheme();
+  const { activeTheme, settings, setDarkMode, updateSettings } = useTheme();
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [configOpen, setConfigOpen] = useState(false);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [copiedId, setCopiedId] = useState("");
+  const [voiceEnabled, setVoiceEnabled] = useState<boolean>(true);
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const voiceEnabledRef = useRef(true);
 
   // AI Engine Config (Built-In, n8n Workflow Webhook, Ollama, Custom Endpoint)
   const [llmMode, setLlmMode] = useState<
@@ -215,6 +221,14 @@ export function AgenticAiAssistant() {
       if (sessionStorage.getItem("nexora_ai_open") === "true") {
         setOpen(true);
       }
+      const savedVoice = localStorage.getItem("nexora_ai_voice_enabled");
+      if (savedVoice === "false") {
+        setVoiceEnabled(false);
+        voiceEnabledRef.current = false;
+      } else {
+        setVoiceEnabled(true);
+        voiceEnabledRef.current = true;
+      }
     } catch {
       // Ignore storage error
     }
@@ -260,6 +274,9 @@ export function AgenticAiAssistant() {
   async function sendQuery(promptText?: string) {
     const query = (promptText ?? input).trim();
     if (!query || loading) return;
+
+    stopNexoraVoice();
+    setIsSpeaking(false);
 
     const historySnapshot = messages
       .filter((m) => m.id !== "welcome")
@@ -310,6 +327,18 @@ export function AgenticAiAssistant() {
       };
       setMessages((prev) => [...prev, assistantMsg]);
 
+      // Tari-style AI voice reply after prompt response
+      if (voiceEnabledRef.current && assistantMsg.text) {
+        const nextVoiceLang =
+          data.uiAction?.type === "set_language"
+            ? data.uiAction.language
+            : settings.language;
+        speakNexoraReply(assistantMsg.text, {
+          language: nextVoiceLang,
+          onSpeakingChange: setIsSpeaking,
+        });
+      }
+
       // Direct CSV Download Trigger ("Export CSV in Asset master")
       if (data.csvDownload?.content && data.csvDownload?.filename) {
         const blob = new Blob([data.csvDownload.content], {
@@ -325,8 +354,20 @@ export function AgenticAiAssistant() {
         URL.revokeObjectURL(url);
       }
 
-      // Apply conversational UI preference actions (theme mode, color theme, language)
-      if (data.uiAction?.type === "set_theme_mode") {
+      // Apply conversational UI preference actions (theme mode, color theme, language, fullscreen)
+      if (data.uiAction?.type === "set_fullscreen") {
+        const wantsFs = Boolean(data.uiAction.fullscreen);
+        if (wantsFs) {
+          if (!document.fullscreenElement) {
+            document.documentElement.requestFullscreen?.().catch(() => {});
+          }
+        } else if (document.fullscreenElement) {
+          document.exitFullscreen?.().catch(() => {});
+        }
+        window.dispatchEvent(
+          new CustomEvent("nexora-ai-action", { detail: data.uiAction })
+        );
+      } else if (data.uiAction?.type === "set_theme_mode") {
         setDarkMode(Boolean(data.uiAction.darkMode));
       } else if (
         data.uiAction?.type === "set_color_theme" &&
@@ -406,6 +447,12 @@ export function AgenticAiAssistant() {
           suggestions: data.suggestions,
         },
       ]);
+      if (voiceEnabledRef.current && data.reply) {
+        speakNexoraReply(data.reply, {
+          language: settings.language,
+          onSpeakingChange: setIsSpeaking,
+        });
+      }
     } finally {
       setLoading(false);
     }
@@ -418,8 +465,25 @@ export function AgenticAiAssistant() {
   }
 
   function resetChat() {
+    stopNexoraVoice();
+    setIsSpeaking(false);
     setMessages([WELCOME_MESSAGE]);
     sessionStorage.removeItem("nexora_ai_messages");
+  }
+
+  function toggleVoice() {
+    const next = !voiceEnabled;
+    setVoiceEnabled(next);
+    voiceEnabledRef.current = next;
+    try {
+      localStorage.setItem("nexora_ai_voice_enabled", String(next));
+    } catch {
+      // Ignore storage error
+    }
+    if (!next) {
+      stopNexoraVoice();
+      setIsSpeaking(false);
+    }
   }
 
   return (
@@ -466,6 +530,14 @@ export function AgenticAiAssistant() {
                       n8n
                     </span>
                   )}
+                  {voiceEnabled && isSpeaking && (
+                    <span
+                      title="Tari Voice Speaking"
+                      className="inline-flex items-center gap-1 rounded-full bg-white/20 px-1.5 py-0.5 text-[9px] font-semibold animate-pulse"
+                    >
+                      Voice
+                    </span>
+                  )}
                 </div>
                 <div className="text-[10px] text-white/85 truncate">
                   Page Context: <strong>{contextLabel}</strong>
@@ -492,6 +564,34 @@ export function AgenticAiAssistant() {
               </button>
               <button
                 type="button"
+                onClick={toggleVoice}
+                aria-label={voiceEnabled ? "Mute AI voice" : "Unmute AI voice"}
+                aria-pressed={voiceEnabled}
+                data-voice-enabled={voiceEnabled ? "true" : "false"}
+                data-speaking={isSpeaking ? "true" : "false"}
+                title={
+                  voiceEnabled
+                    ? isSpeaking
+                      ? "Speaking — click to mute AI voice"
+                      : "AI Voice On (Tari) — click to mute"
+                    : "AI Voice Muted — click to enable sound"
+                }
+                className={`rounded-lg p-1.5 hover:bg-white/15 cursor-pointer transition-colors ${
+                  !voiceEnabled
+                    ? "text-white/60"
+                    : isSpeaking
+                    ? "bg-white/25 text-white ring-1 ring-white/50"
+                    : "text-white"
+                }`}
+              >
+                {voiceEnabled ? (
+                  <Volume2 className="h-3.5 w-3.5" />
+                ) : (
+                  <VolumeX className="h-3.5 w-3.5" />
+                )}
+              </button>
+              <button
+                type="button"
                 onClick={() => setExpanded((v) => !v)}
                 title={expanded ? "Compact view" : "Expand panel"}
                 className="rounded-lg p-1.5 hover:bg-white/15 cursor-pointer hidden sm:flex"
@@ -504,7 +604,11 @@ export function AgenticAiAssistant() {
               </button>
               <button
                 type="button"
-                onClick={() => setOpen(false)}
+                onClick={() => {
+                  stopNexoraVoice();
+                  setIsSpeaking(false);
+                  setOpen(false);
+                }}
                 aria-label="Close Nexora AI"
                 className="rounded-lg p-1.5 hover:bg-white/15 cursor-pointer"
               >
