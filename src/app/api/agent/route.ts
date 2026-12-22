@@ -15,6 +15,7 @@ import {
   resolveExportCsvCommand,
   resolveModuleFromText,
   resolveNavigationCommand,
+  resolveUiPreferenceCommand,
   searchAcrossAllErpTables,
   type GeneratedDraft,
   type HistoryItem,
@@ -254,7 +255,12 @@ export async function POST(req: NextRequest) {
     let pendingAction: AgentRequestBody["confirmAction"] | undefined;
     let pendingActionLabel = "";
     let navigateTo: string | undefined;
-    let uiAction: { type: "open_new"; moduleId: string } | undefined;
+    let uiAction:
+      | { type: "open_new"; moduleId: string }
+      | { type: "set_theme_mode"; darkMode: boolean }
+      | { type: "set_color_theme"; colorThemeId: string }
+      | { type: "set_language"; language: "en" | "ta" | "hi" | "ml" }
+      | undefined;
     let csvDownload:
       | { filename: string; content: string; rowCount: number; moduleName: string }
       | undefined;
@@ -272,7 +278,91 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // 1. Direct Module / "Open New [Module]" Navigation Command (1-2 letter typos allowed)
+    // 0.5. UI Preference Commands (Dark/Light Mode, Color Theme, Language — 1-2 letter typos allowed)
+    const prefCmd = resolveUiPreferenceCommand(message);
+    if (prefCmd?.unrecognized) {
+      return NextResponse.json({
+        engine: "Nexora AI",
+        reply: "I didn't get you.",
+        steps: [],
+        cards: [],
+        links: [],
+        webSources: [],
+        suggestions: [],
+      });
+    }
+    if (prefCmd) {
+      if (prefCmd.type === "set_theme_mode") {
+        uiAction = { type: "set_theme_mode", darkMode: prefCmd.darkMode };
+        steps.push({
+          step: 1,
+          tool: "set_theme_mode",
+          input: prefCmd.darkMode ? "dark" : "light",
+          status: "completed",
+          summary: `Switched appearance to ${prefCmd.label}.`,
+        });
+        return NextResponse.json({
+          engine: "Nexora AI",
+          reply: `Switched to **${prefCmd.label}**.`,
+          uiAction,
+          steps,
+          cards: [],
+          links: [],
+          webSources: [],
+          suggestions: [
+            prefCmd.darkMode ? "Change to light mode" : "Change to dark theme",
+            "Change language to Tamil",
+            "Back to dashboard",
+          ],
+        });
+      }
+      if (prefCmd.type === "set_color_theme") {
+        uiAction = { type: "set_color_theme", colorThemeId: prefCmd.colorThemeId };
+        steps.push({
+          step: 1,
+          tool: "set_color_theme",
+          input: prefCmd.colorThemeId,
+          status: "completed",
+          summary: `Updated accent theme to ${prefCmd.label}.`,
+        });
+        return NextResponse.json({
+          engine: "Nexora AI",
+          reply: `Switched accent theme to **${prefCmd.label}**.`,
+          uiAction,
+          steps,
+          cards: [],
+          links: [],
+          webSources: [],
+          suggestions: ["Change to dark theme", "Change to light mode", "Back to dashboard"],
+        });
+      }
+      if (prefCmd.type === "set_language") {
+        uiAction = { type: "set_language", language: prefCmd.language };
+        steps.push({
+          step: 1,
+          tool: "set_language",
+          input: prefCmd.language,
+          status: "completed",
+          summary: `Switched interface language to ${prefCmd.label}.`,
+        });
+        return NextResponse.json({
+          engine: "Nexora AI",
+          reply: `Switched language to **${prefCmd.label}**.`,
+          uiAction,
+          steps,
+          cards: [],
+          links: [],
+          webSources: [],
+          suggestions: [
+            "Change language to English",
+            "Change to dark theme",
+            "Back to dashboard",
+          ],
+        });
+      }
+    }
+
+    // 1. Direct Module / "Open New [Module]" / "Back to Dashboard" Navigation Command (1-2 letter typos allowed)
     const wantsOpenPage = resolveNavigationCommand(message);
     if (wantsOpenPage?.unrecognized) {
       return NextResponse.json({
@@ -304,17 +394,25 @@ export async function POST(req: NextRequest) {
       const actionLabel = wantsOpenPage.label ?? "Module";
       steps.push({
         step: 1,
-        tool: wantsOpenPage.isNew ? "open_new_module_form" : "navigate_to_module",
+        tool: wantsOpenPage.isNew
+          ? "open_new_module_form"
+          : wantsOpenPage.isBack
+          ? "navigate_back"
+          : "navigate_to_module",
         input: wantsOpenPage.href,
         status: "completed",
         summary: wantsOpenPage.isNew
           ? `Opened ${actionLabel} creation form (${wantsOpenPage.href}).`
+          : wantsOpenPage.isBack
+          ? `Navigated back to ${actionLabel} (${wantsOpenPage.href}).`
           : `Opened ${actionLabel} (${wantsOpenPage.href}).`,
       });
       return NextResponse.json({
         engine: "Nexora AI",
         reply: wantsOpenPage.isNew
           ? `Opening the **${actionLabel}** creation form now.`
+          : wantsOpenPage.isBack
+          ? `Going back to **${actionLabel}** (\`${wantsOpenPage.href}\`) now.`
           : `Opening **${actionLabel}** (\`${wantsOpenPage.href}\`) for you now.`,
         navigateTo,
         uiAction,

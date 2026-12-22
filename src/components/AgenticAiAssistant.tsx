@@ -162,7 +162,7 @@ function renderFormattedText(text: string) {
 export function AgenticAiAssistant() {
   const pathname = usePathname() || "/dashboard";
   const router = useRouter();
-  const { activeTheme } = useTheme();
+  const { activeTheme, setDarkMode, updateSettings } = useTheme();
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [configOpen, setConfigOpen] = useState(false);
@@ -325,8 +325,23 @@ export function AgenticAiAssistant() {
         URL.revokeObjectURL(url);
       }
 
-      // Automatically open requested module / "Open new [Module]" form
-      if (typeof data.navigateTo === "string" && data.navigateTo.startsWith("/")) {
+      // Apply conversational UI preference actions (theme mode, color theme, language)
+      if (data.uiAction?.type === "set_theme_mode") {
+        setDarkMode(Boolean(data.uiAction.darkMode));
+      } else if (
+        data.uiAction?.type === "set_color_theme" &&
+        data.uiAction.colorThemeId
+      ) {
+        updateSettings({ colorThemeId: String(data.uiAction.colorThemeId) });
+      } else if (
+        data.uiAction?.type === "set_language" &&
+        ["en", "ta", "hi", "ml"].includes(data.uiAction.language)
+      ) {
+        updateSettings({ language: data.uiAction.language });
+      } else if (
+        typeof data.navigateTo === "string" &&
+        data.navigateTo.startsWith("/")
+      ) {
         const targetPathOnly = data.navigateTo.split("?")[0];
         if (data.uiAction?.type === "open_new" && data.uiAction?.moduleId) {
           try {

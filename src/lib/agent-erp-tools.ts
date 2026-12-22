@@ -465,6 +465,9 @@ const COMMAND_STOP_WORDS = new Set([
   "record",
   "form",
   "and",
+  "it",
+  "off",
+  "out",
 ]);
 
 export function resolveModuleFromText(text: string): { id: string; label: string; distance: number } | null {
@@ -533,9 +536,34 @@ export function resolveModuleFromText(text: string): { id: string; label: string
 }
 
 export function hasSuspiciousExcessiveTypo(text: string): boolean {
+  // Native-script Tamil, Hindi, or Malayalam inputs are valid language requests.
+  if (/[\u0B80-\u0BFF\u0900-\u097F\u0D00-\u0D7F]/.test(text)) {
+    return false;
+  }
   const tokens = tokenizeWords(text);
   if (tokens.length === 0) return true;
-  const keyVerbs = ["open", "export", "download", "create", "new", "report", "analyse", "analyze"];
+  const keyVerbs = [
+    "open",
+    "export",
+    "download",
+    "create",
+    "new",
+    "report",
+    "analyse",
+    "analyze",
+    "change",
+    "switch",
+    "turn",
+    "enable",
+    "disable",
+    "set",
+    "make",
+    "translate",
+    "use",
+    "apply",
+    "back",
+    "return",
+  ];
   const allModuleWords = new Set<string>([
     "settings",
     "profile",
@@ -544,6 +572,42 @@ export function hasSuspiciousExcessiveTypo(text: string): boolean {
     "csv",
     "excel",
     "sheet",
+    "dark",
+    "light",
+    "white",
+    "mode",
+    "theme",
+    "color",
+    "colour",
+    "language",
+    "lang",
+    "tamil",
+    "malayalam",
+    "hindi",
+    "english",
+    "orange",
+    "blue",
+    "green",
+    "red",
+    "purple",
+    "maroon",
+    "app",
+    "ui",
+    "web",
+    "webpage",
+    "website",
+    "site",
+    "screen",
+    "application",
+    "system",
+    "now",
+    "can",
+    "you",
+    "want",
+    "need",
+    "entire",
+    "whole",
+    "go",
   ]);
   for (const aliases of Object.values(MODULE_ALIASES)) {
     for (const a of aliases) {
@@ -576,12 +640,339 @@ export function hasSuspiciousExcessiveTypo(text: string): boolean {
   return false;
 }
 
+export type UiPreferenceCommand =
+  | { type: "set_language"; language: "en" | "ta" | "hi" | "ml"; label: string; unrecognized?: false }
+  | { type: "set_theme_mode"; darkMode: boolean; label: string; unrecognized?: false }
+  | { type: "set_color_theme"; colorThemeId: string; label: string; unrecognized?: false }
+  | { unrecognized: true };
+
+const PREF_COMMAND_VERBS = [
+  "change",
+  "switch",
+  "turn",
+  "enable",
+  "disable",
+  "set",
+  "make",
+  "translate",
+  "use",
+  "apply",
+];
+
+const PREF_ALLOWED_FILLERS = new Set([
+  ...COMMAND_STOP_WORDS,
+  "i",
+  "can",
+  "you",
+  "want",
+  "need",
+  "would",
+  "like",
+  "should",
+  "now",
+  "again",
+  "back",
+  "go",
+  "as",
+  "be",
+  "on",
+  "all",
+  "app",
+  "ui",
+  "web",
+  "webpage",
+  "website",
+  "site",
+  "screen",
+  "application",
+  "system",
+  "entire",
+  "whole",
+  "display",
+  "interface",
+  "page",
+]);
+
+const LANGUAGE_TARGETS: { code: "en" | "ta" | "hi" | "ml"; word: string; label: string }[] = [
+  { code: "ta", word: "tamil", label: "தமிழ் (Tamil)" },
+  { code: "ml", word: "malayalam", label: "മലയാളം (Malayalam)" },
+  { code: "hi", word: "hindi", label: "हिन्दी (Hindi)" },
+  { code: "en", word: "english", label: "English" },
+];
+
+const COLOR_THEME_TARGETS: { id: string; word: string; label: string }[] = [
+  { id: "orange", word: "orange", label: "Orange" },
+  { id: "blue", word: "blue", label: "Blue" },
+  { id: "green", word: "green", label: "Green" },
+  { id: "red", word: "red", label: "Red" },
+  { id: "purple", word: "purple", label: "Purple" },
+  { id: "maroon", word: "maroon", label: "Maroon" },
+];
+
+const NON_DARK_WORDS = new Set([
+  "back",
+  "return",
+  "mark",
+  "park",
+  "pack",
+  "lack",
+  "hack",
+  "work",
+  "bank",
+  "desk",
+  "disk",
+  "dock",
+  "data",
+  "date",
+]);
+const NON_LIGHT_WORDS = new Set([
+  "right",
+  "night",
+  "sight",
+  "might",
+  "tight",
+  "fight",
+  "limit",
+  "write",
+]);
+const NON_PREF_VERB_WORDS = new Set([
+  "take",
+  "name",
+  "date",
+  "sale",
+  "get",
+  "see",
+  "let",
+  "net",
+  "sent",
+  "user",
+  "due",
+  "more",
+  "move",
+  "code",
+  "node",
+]);
+
+function matchesPrefVerb(tokens: string[]): boolean {
+  return tokens.some((tok) => {
+    if (NON_PREF_VERB_WORDS.has(tok)) return false;
+    return PREF_COMMAND_VERBS.some((v) => isFuzzyKeywordMatch(tok, v).matched);
+  });
+}
+
+function matchesDarkToken(tok: string): boolean {
+  if (NON_DARK_WORDS.has(tok)) return false;
+  if (tok === "dark") return true;
+  const dist = damerauLevenshtein(tok, "dark");
+  if (dist === 1 && tok.length >= 3) return true;
+  return dist === 2 && tok.startsWith("d") && tok.length >= 3 && commonCharCount(tok, "dark") >= 2;
+}
+
+function matchesLightToken(tok: string): boolean {
+  if (NON_LIGHT_WORDS.has(tok)) return false;
+  if (tok === "light" || tok === "white") return true;
+  return (
+    isFuzzyKeywordMatch(tok, "light").matched ||
+    (tok !== "write" && isFuzzyKeywordMatch(tok, "white").matched)
+  );
+}
+
+export function resolveUiPreferenceCommand(text: string): UiPreferenceCommand | null {
+  const q = text.toLowerCase().trim();
+  const tokens = tokenizeWords(q);
+
+  // Skip informational questions like "what is dark mode?"
+  const isQuestion = /^(what|why|how|explain|describe|tell me about|difference)\b/.test(q);
+  if (isQuestion) return null;
+
+  const hasVerb = matchesPrefVerb(tokens);
+  const hasTranslateVerb = Boolean(findFuzzyVerb(tokens, ["translate"]));
+  const hasLangWord =
+    Boolean(findFuzzyVerb(tokens, ["language"])) || tokens.includes("lang");
+  const hasThemeWord = tokens.some(
+    (t) =>
+      t !== "these" &&
+      t !== "there" &&
+      t !== "three" &&
+      t !== "time" &&
+      t !== "home" &&
+      isFuzzyKeywordMatch(t, "theme").matched
+  );
+  const hasModeWord = tokens.some(
+    (t) =>
+      !NON_PREF_VERB_WORDS.has(t) && isFuzzyKeywordMatch(t, "mode").matched
+  );
+  const hasColorWord = Boolean(findFuzzyVerb(tokens, ["color", "colour"]));
+  const hasDarkWordExact = tokens.includes("dark");
+  const hasLightWordExact = tokens.includes("light") || tokens.includes("white");
+  const hasDarkWord = tokens.some(matchesDarkToken);
+  const hasLightWord = tokens.some(matchesLightToken);
+  const isOffWord = tokens.some(
+    (t) => t === "off" || isFuzzyKeywordMatch(t, "disable").matched
+  );
+  const isOnWord = tokens.some(
+    (t) => t === "on" || isFuzzyKeywordMatch(t, "enable").matched
+  );
+
+  // 1. Check native-script language targets first (Tamil / Hindi / Malayalam)
+  let matchedLang: { code: "en" | "ta" | "hi" | "ml"; word: string; label: string } | null = null;
+  let matchedLangExact = false;
+  if (q.includes("தமிழ்")) {
+    matchedLang = LANGUAGE_TARGETS[0];
+    matchedLangExact = true;
+  } else if (q.includes("മലയാളം")) {
+    matchedLang = LANGUAGE_TARGETS[1];
+    matchedLangExact = true;
+  } else if (q.includes("हिन्दी") || q.includes("हिंदी")) {
+    matchedLang = LANGUAGE_TARGETS[2];
+    matchedLangExact = true;
+  } else {
+    for (const target of LANGUAGE_TARGETS) {
+      if (tokens.includes(target.word)) {
+        matchedLang = target;
+        matchedLangExact = true;
+        break;
+      }
+      if (findFuzzyVerb(tokens, [target.word])) {
+        matchedLang = target;
+        break;
+      }
+    }
+  }
+
+  const hasLanguageIntent =
+    hasTranslateVerb ||
+    hasLangWord ||
+    Boolean(
+      matchedLang &&
+        (hasVerb || (matchedLangExact && tokens.length <= 2))
+    );
+
+  if (hasLanguageIntent) {
+    if (!matchedLang) {
+      return { unrecognized: true };
+    }
+    // Validate no stray unknown words (e.g. "change language to tamil xyz")
+    const allowedWords = new Set<string>([
+      ...PREF_COMMAND_VERBS,
+      "language",
+      "lang",
+      matchedLang.word,
+    ]);
+    for (const tok of tokens) {
+      if (PREF_ALLOWED_FILLERS.has(tok)) continue;
+      const ok = Array.from(allowedWords).some(
+        (w) => isFuzzyKeywordMatch(tok, w).matched || (w === "lang" && tok === "lang")
+      );
+      if (!ok) return { unrecognized: true };
+    }
+    return {
+      type: "set_language",
+      language: matchedLang.code,
+      label: matchedLang.label,
+    };
+  }
+
+  // 2. Dark / Light theme mode intent
+  const hasThemeIntent =
+    ((hasDarkWord || hasLightWord) && (hasVerb || hasThemeWord || hasModeWord)) ||
+    ((hasDarkWordExact || hasLightWordExact) && tokens.length <= 3);
+  if (hasThemeIntent && !(hasDarkWord && hasLightWord)) {
+    const allowedWords = new Set<string>([
+      ...PREF_COMMAND_VERBS,
+      "dark",
+      "light",
+      "white",
+      "theme",
+      "mode",
+      "color",
+      "colour",
+    ]);
+    for (const tok of tokens) {
+      if (PREF_ALLOWED_FILLERS.has(tok)) continue;
+      const ok = Array.from(allowedWords).some((w) => isFuzzyKeywordMatch(tok, w).matched);
+      if (!ok) return { unrecognized: true };
+    }
+    let darkMode = hasDarkWord;
+    if (isOffWord && !isOnWord) {
+      darkMode = !darkMode;
+    }
+    return {
+      type: "set_theme_mode",
+      darkMode,
+      label: darkMode ? "Dark Mode" : "Light Mode",
+    };
+  }
+
+  // 3. Solid color theme intent ("change theme color to blue", "change to purple theme")
+  if (hasVerb && (hasThemeWord || hasColorWord)) {
+    let matchedColor: { id: string; word: string; label: string } | null = null;
+    // Exact color match first so verbs like "change" (distance 2 to "orange") cannot hijack.
+    for (const c of COLOR_THEME_TARGETS) {
+      if (tokens.includes(c.word)) {
+        matchedColor = c;
+        break;
+      }
+    }
+    if (!matchedColor) {
+      const nonColorTokens = tokens.filter(
+        (t) =>
+          !PREF_ALLOWED_FILLERS.has(t) &&
+          !PREF_COMMAND_VERBS.some((v) => isFuzzyKeywordMatch(t, v).matched) &&
+          !isFuzzyKeywordMatch(t, "theme").matched &&
+          !isFuzzyKeywordMatch(t, "mode").matched &&
+          !isFuzzyKeywordMatch(t, "color").matched &&
+          !isFuzzyKeywordMatch(t, "colour").matched
+      );
+      for (const c of COLOR_THEME_TARGETS) {
+        if (
+          c.word.length <= 3
+            ? nonColorTokens.some((t) => damerauLevenshtein(t, c.word) === 1)
+            : Boolean(findFuzzyVerb(nonColorTokens, [c.word]))
+        ) {
+          matchedColor = c;
+          break;
+        }
+      }
+    }
+    if (!matchedColor) {
+      return { unrecognized: true };
+    }
+    const allowedWords = new Set<string>([
+      ...PREF_COMMAND_VERBS,
+      "theme",
+      "mode",
+      "color",
+      "colour",
+      matchedColor.word,
+    ]);
+    for (const tok of tokens) {
+      if (PREF_ALLOWED_FILLERS.has(tok)) continue;
+      const ok = Array.from(allowedWords).some((w) => isFuzzyKeywordMatch(tok, w).matched);
+      if (!ok) return { unrecognized: true };
+    }
+    return {
+      type: "set_color_theme",
+      colorThemeId: matchedColor.id,
+      label: `${matchedColor.label} Theme`,
+    };
+  }
+
+  // Bare "change theme" / "change mode" without specifying light/dark/color
+  if (hasVerb && (hasThemeWord || hasModeWord)) {
+    return { unrecognized: true };
+  }
+
+  return null;
+}
+
 export function resolveNavigationCommand(
   text: string
 ): {
   href?: string;
   label?: string;
   isNew?: boolean;
+  isBack?: boolean;
   moduleId?: string;
   unrecognized?: boolean;
 } | null {
@@ -599,9 +990,13 @@ export function resolveNavigationCommand(
     "navigate",
     "switch",
     "visit",
+    "back",
+    "return",
   ]);
   const newVerb = findFuzzyVerb(tokens, ["new", "create", "add"]);
-  const goToMatch = /\b(go to|take me to|show page)\b/.test(q);
+  const goToMatch = /\b(go to|take me to|show page|go back)\b/.test(q);
+  const isBack =
+    Boolean(findFuzzyVerb(tokens, ["back", "return"])) || /\bgo back\b/.test(q);
 
   // Also avoid hijacking if "export" / "report" verb is present
   const exportVerb = findFuzzyVerb(tokens, ["export", "download"]);
@@ -618,16 +1013,58 @@ export function resolveNavigationCommand(
   }
 
   const isNew = Boolean(newVerb);
+  const usedVerbs = new Set([
+    "open",
+    "launch",
+    "navigate",
+    "switch",
+    "visit",
+    "new",
+    "create",
+    "add",
+    "go",
+    "take",
+    "back",
+    "return",
+  ]);
+
+  const validateNonModuleTokens = (allowedTargets: string[]): boolean => {
+    for (const tok of tokens) {
+      if (COMMAND_STOP_WORDS.has(tok) || /^ast-/i.test(tok)) continue;
+      const isVerbTok = Array.from(usedVerbs).some(
+        (v) => isFuzzyKeywordMatch(tok, v).matched
+      );
+      const isTargetTok = allowedTargets.some(
+        (t) =>
+          t === "home" ? tok === "home" : isFuzzyKeywordMatch(tok, t).matched
+      );
+      if (!isVerbTok && !isTargetTok) {
+        return false;
+      }
+    }
+    return true;
+  };
 
   if (!isNew) {
     if (findFuzzyVerb(tokens, ["settings", "setting"])) {
-      return { href: "/settings", label: "Settings" };
+      return validateNonModuleTokens(["settings", "setting"])
+        ? { href: "/settings", label: "Settings", isBack }
+        : { unrecognized: true };
     }
     if (findFuzzyVerb(tokens, ["profile"])) {
-      return { href: "/profile", label: "Profile" };
+      return validateNonModuleTokens(["profile"])
+        ? { href: "/profile", label: "Profile", isBack }
+        : { unrecognized: true };
     }
-    if (findFuzzyVerb(tokens, ["dashboard", "home"])) {
-      return { href: "/dashboard", label: "Dashboard" };
+    // Match "home" only strictly (never fuzzy) so "theme" cannot collide with "home".
+    if (findFuzzyVerb(tokens, ["dashboard"]) || tokens.includes("home")) {
+      return validateNonModuleTokens(["dashboard", "home"])
+        ? { href: "/dashboard", label: "Dashboard", isBack }
+        : { unrecognized: true };
+    }
+    // Bare "back" / "go back" / "return" defaults to Dashboard.
+    if (isBack && validateNonModuleTokens([])) {
+      return { href: "/dashboard", label: "Dashboard", isBack: true };
     }
   }
 
@@ -645,7 +1082,6 @@ export function resolveNavigationCommand(
     (MODULE_ALIASES[mod.id] ?? []).flatMap((a) => a.split(/\s+/))
   );
   matchedModuleWords.add(mod.id.toLowerCase());
-  const usedVerbs = new Set(["open", "launch", "navigate", "switch", "visit", "new", "create", "add", "go", "take"]);
   for (const tok of tokens) {
     if (COMMAND_STOP_WORDS.has(tok) || /^ast-/i.test(tok)) continue;
     const isVerbTok = Array.from(usedVerbs).some((v) => isFuzzyKeywordMatch(tok, v).matched);
@@ -665,6 +1101,7 @@ export function resolveNavigationCommand(
     href,
     label: isNew ? `New ${mod.label}` : mod.label,
     isNew,
+    isBack,
     moduleId: mod.id,
   };
 }
