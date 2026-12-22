@@ -2,6 +2,8 @@
 
 import type { LanguageCode } from "@/lib/i18n";
 
+export type VoiceAccentMode = "tari" | "indian";
+
 let activeSpeechSession = 0;
 
 /**
@@ -11,18 +13,13 @@ let activeSpeechSession = 0;
 export function formatTextForSpeech(raw: string): string {
   if (!raw) return "";
   return raw
-    // Convert markdown links [Label](url) -> Label
     .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
-    // Drop parenthesized app routes like (`\/dashboard` or `\/modules\/AssetMaster`)
     .replace(/\(\s*`?\/[a-zA-Z0-9_/?=&-]+`?\s*\)/g, "")
-    // Drop bare URLs
     .replace(/https?:\/\/\S+/g, "")
-    // Strip markdown bold/italic/code markers and headings
     .replace(/\*\*([^*]+)\*\*/g, "$1")
     .replace(/\*([^*]+)\*/g, "$1")
     .replace(/`([^`]+)`/g, "$1")
     .replace(/^#{1,6}\s+/gm, "")
-    // Convert INR symbol and common separators to natural spoken phrasing
     .replace(/₹\s*/g, "Rupees ")
     .replace(/[•|]/g, ", ")
     .replace(/\s*\n+\s*/g, ". ")
@@ -45,7 +42,6 @@ function splitSpeechChunks(text: string, maxLen = 175): string[] {
         chunks.push(buffer.trim());
         buffer = "";
       }
-      // Split overly long sentence on commas/semicolons
       const subParts = s.split(/(?<=[,;:])\s+/).filter(Boolean);
       for (const part of subParts) {
         if ((buffer + " " + part).trim().length <= maxLen) {
@@ -80,29 +76,57 @@ function scoreTariStyleVoice(
 
   if (preferLangPrefix && lang.startsWith(preferLangPrefix.toLowerCase())) {
     score += 200;
-  } else if (lang.startsWith("en-in")) {
-    score += 115;
   } else if (lang.startsWith("en-us") || lang.startsWith("en-gb")) {
-    score += 110;
+    score += 115;
   } else if (lang.startsWith("en")) {
     score += 95;
   }
 
-  // Prioritize warm, crisp, natural assistant voices ("Tari in Antigravity" style)
   if (name.includes("online (natural)") || name.includes("natural")) score += 65;
   if (name.includes("ava")) score += 55;
   if (name.includes("aria")) score += 52;
   if (name.includes("jenny")) score += 48;
-  if (name.includes("neerja")) score += 46;
   if (name.includes("sonia") || name.includes("natasha")) score += 42;
   if (name.includes("google uk english female")) score += 45;
   if (name.includes("google us english")) score += 40;
-  if (name.includes("samantha") || name.includes("karen") || name.includes("veena")) {
-    score += 36;
+  if (name.includes("samantha") || name.includes("karen")) score += 36;
+  if (name.includes("zira") || name.includes("hazel")) score += 26;
+  if (v.localService === false) score += 10;
+
+  return score;
+}
+
+function scoreIndianAccentVoice(
+  v: SpeechSynthesisVoice,
+  preferLangPrefix: string
+): number {
+  const name = v.name.toLowerCase();
+  const lang = v.lang.toLowerCase();
+  let score = 0;
+
+  if (
+    preferLangPrefix &&
+    preferLangPrefix !== "en" &&
+    lang.startsWith(preferLangPrefix.toLowerCase())
+  ) {
+    score += 320;
+  } else if (lang.startsWith("en-in") || name.includes("india")) {
+    score += 280;
+  } else if (lang.startsWith("hi-in")) {
+    score += 140;
+  } else if (lang.startsWith("en-gb")) {
+    score += 90;
+  } else if (lang.startsWith("en")) {
+    score += 75;
   }
-  if (name.includes("zira") || name.includes("heera") || name.includes("hazel")) {
-    score += 26;
+
+  if (name.includes("neerja")) score += 90;
+  if (name.includes("prabhat")) score += 82;
+  if (name.includes("heera") || name.includes("ravi") || name.includes("veena") || name.includes("rishi")) {
+    score += 75;
   }
+  if (name.includes("google") && name.includes("india")) score += 75;
+  if (name.includes("online (natural)") || name.includes("natural")) score += 50;
   if (v.localService === false) score += 10;
 
   return score;
@@ -111,37 +135,53 @@ function scoreTariStyleVoice(
 function pickBestVoice(
   voices: SpeechSynthesisVoice[],
   text: string,
+  accent: VoiceAccentMode,
   appLanguage?: LanguageCode
-): { voice: SpeechSynthesisVoice | null; lang: string } {
-  let targetLang = "en-US";
+): { voice: SpeechSynthesisVoice | null; lang: string; rate: number; pitch: number } {
+  const defaultEnglishLang = accent === "indian" ? "en-IN" : "en-US";
+  let targetLang = defaultEnglishLang;
+
   if (/[\u0B80-\u0BFF]/.test(text) || appLanguage === "ta") {
-    targetLang = /[\u0B80-\u0BFF]/.test(text) ? "ta-IN" : "en-US";
+    targetLang = /[\u0B80-\u0BFF]/.test(text) ? "ta-IN" : defaultEnglishLang;
   } else if (/[\u0900-\u097F]/.test(text)) {
     targetLang = "hi-IN";
   } else if (/[\u0D00-\u0D7F]/.test(text)) {
     targetLang = "ml-IN";
   }
 
-  if (voices.length === 0) return { voice: null, lang: targetLang };
+  const rate = accent === "indian" ? 0.98 : 1.03;
+  const pitch = accent === "indian" ? 1.01 : 1.05;
 
-  // If non-English script was detected, only use non-English voice if one actually exists
+  if (voices.length === 0) {
+    return { voice: null, lang: targetLang, rate, pitch };
+  }
+
   const prefix = targetLang.slice(0, 2);
   const hasNativeVoice = voices.some((v) =>
     v.lang.toLowerCase().startsWith(prefix)
   );
   const effectiveLangPrefix = hasNativeVoice ? prefix : "en";
-  const resolvedLang = hasNativeVoice ? targetLang : "en-US";
+  const resolvedLang = hasNativeVoice ? targetLang : defaultEnglishLang;
 
   let best: SpeechSynthesisVoice | null = null;
   let bestScore = -1;
   for (const v of voices) {
-    const sc = scoreTariStyleVoice(v, effectiveLangPrefix);
+    const sc =
+      accent === "indian"
+        ? scoreIndianAccentVoice(v, effectiveLangPrefix)
+        : scoreTariStyleVoice(v, effectiveLangPrefix);
     if (sc > bestScore) {
       bestScore = sc;
       best = v;
     }
   }
-  return { voice: best, lang: best?.lang || resolvedLang };
+
+  const finalLang =
+    accent === "indian" && best && !best.lang.toLowerCase().includes("in")
+      ? "en-IN"
+      : best?.lang || resolvedLang;
+
+  return { voice: best, lang: finalLang, rate, pitch };
 }
 
 export function stopNexoraVoice(): void {
@@ -159,6 +199,7 @@ export function speakNexoraReply(
   text: string,
   options?: {
     language?: LanguageCode;
+    accent?: VoiceAccentMode;
     onSpeakingChange?: (speaking: boolean) => void;
   }
 ): void {
@@ -169,6 +210,7 @@ export function speakNexoraReply(
   const chunks = splitSpeechChunks(text);
   if (chunks.length === 0) return;
 
+  const accent: VoiceAccentMode = options?.accent === "indian" ? "indian" : "tari";
   const sessionId = ++activeSpeechSession;
   try {
     window.speechSynthesis.cancel();
@@ -179,7 +221,12 @@ export function speakNexoraReply(
   const startSpeaking = () => {
     if (sessionId !== activeSpeechSession) return;
     const voices = window.speechSynthesis.getVoices();
-    const { voice, lang } = pickBestVoice(voices, text, options?.language);
+    const { voice, lang, rate, pitch } = pickBestVoice(
+      voices,
+      text,
+      accent,
+      options?.language
+    );
 
     let index = 0;
     options?.onSpeakingChange?.(true);
@@ -195,9 +242,8 @@ export function speakNexoraReply(
       const utter = new SpeechSynthesisUtterance(chunks[index]);
       if (voice) utter.voice = voice;
       utter.lang = lang;
-      // Warm, clear, responsive Tari-like cadence
-      utter.rate = 1.03;
-      utter.pitch = 1.05;
+      utter.rate = rate;
+      utter.pitch = pitch;
       utter.volume = 1;
 
       utter.onend = () => {
@@ -244,7 +290,6 @@ export function speakNexoraReply(
       "voiceschanged",
       handleVoicesChanged
     );
-    // Fallback if browser never fires voiceschanged (e.g. headless Chromium)
     setTimeout(() => {
       if (!handled) {
         handled = true;

@@ -290,10 +290,74 @@ export function generateErpDraft(
 
   // Insurance & Warranty Renewal Email Draft (prioritize over stale multi-turn asset match)
   if (q.includes("insurance") || q.includes("warranty") || q.includes("renewal")) {
+    const flaggedIns = insRows.filter(
+      (i) =>
+        /renewal|expir|pending|due/i.test(String(i.status ?? "")) ||
+        (i.expiry_date &&
+          new Date(String(i.expiry_date)).getTime() <=
+            Date.now() + 90 * 86400000)
+    );
+    const insList = flaggedIns.length > 0 ? flaggedIns : insRows.slice(0, 2);
+
+    const flaggedWrn = wrnRows.filter(
+      (w) =>
+        /expir|due|renewal/i.test(String(w.status ?? "")) ||
+        (w.warranty_end_date &&
+          new Date(String(w.warranty_end_date)).getTime() <=
+            Date.now() + 90 * 86400000)
+    );
+    const wrnList = flaggedWrn.length > 0 ? flaggedWrn : wrnRows.slice(0, 2);
+
+    const getAssetName = (tag: string) => {
+      const a = assets.find(
+        (x) => String(x.asset_tag ?? "").toLowerCase() === tag.toLowerCase()
+      );
+      return a ? String(a.asset_name ?? tag) : tag;
+    };
+
+    const insSection =
+      insList.length > 0
+        ? insList
+            .map(
+              (ins, idx) =>
+                `   ${idx + 1}. Policy ${String(ins.policy_no ?? "POL-N/A")} — ${String(
+                  ins.insurer_name ?? "Insurance Provider"
+                )}\n      Asset: ${String(ins.asset_tag ?? "N/A")} (${getAssetName(
+                  String(ins.asset_tag ?? "")
+                )})\n      Coverage: ${formatINR(
+                  Number(ins.sum_insured_inr || 0)
+                )} | Expiry Date: ${String(ins.expiry_date ?? "Upcoming")} | Status: ${String(
+                  ins.status ?? "Renewal Due"
+                )}`
+            )
+            .join("\n")
+        : "   - No active insurance policies flagged.";
+
+    const wrnSection =
+      wrnList.length > 0
+        ? wrnList
+            .map(
+              (wrn, idx) =>
+                `   ${idx + 1}. Warranty ${String(
+                  wrn.warranty_no ?? "WRN-N/A"
+                )} — ${String(wrn.warranty_provider ?? "OEM Provider")}\n      Asset: ${String(
+                  wrn.asset_tag ?? "N/A"
+                )} (${getAssetName(String(wrn.asset_tag ?? ""))})\n      Valid Until: ${String(
+                  wrn.warranty_end_date ?? "Upcoming"
+                )} | Support: ${String(
+                  wrn.service_contact ?? "OEM Service Desk"
+                )} | Status: ${String(wrn.status ?? "Expiring Soon")}`
+            )
+            .join("\n")
+        : "   - No active OEM warranties flagged.";
+
+    const firstPol = String(insList[0]?.policy_no ?? "POL-NIA-55190");
+    const firstWrn = String(wrnList[0]?.warranty_no ?? "WRN-2026-002");
+
     return {
       kind: "email",
-      title: "Draft Insurance & Warranty Renewal Notice",
-      content: `Subject: Urgent Renewal Request — Policy ${String(insDue?.policy_no ?? "POL-NIA-55190")} & Warranty ${String(wrnSoon?.warranty_no ?? "WRN-2026-002")}\n\nDear Partner / Underwriting Desk,\n\nWe are initiating the FY 2026-27 renewal review for NEXORA Asset One Pvt Ltd:\n\n1. Insurance Policy: ${String(insDue?.policy_no ?? "POL-NIA-55190")} (${String(insDue?.insurer_name ?? "Insurer")}) for ${String(insDue?.asset_tag ?? "")} — Coverage ${formatINR(Number(insDue?.sum_insured_inr || 0))}, Expiry ${String(insDue?.expiry_date ?? "")}.\n2. OEM Warranty Check: ${String(wrnSoon?.warranty_no ?? "WRN-2026-002")} (${String(wrnSoon?.warranty_provider ?? "OEM")}) expiring ${String(wrnSoon?.warranty_end_date ?? "")}.\n\nKindly share the renewal quote, endorsement terms, and GST tax invoice at your earliest convenience.\n\nRegards,\nFinance & Asset Operations — NEXORA ASSET ONE PVT LTD`,
+      title: `Draft Insurance & Warranty Renewal Notice (${insList.length} Policy, ${wrnList.length} Warranty)`,
+      content: `Subject: Urgent FY 2026-27 Renewal Request — Policy ${firstPol} & Warranty ${firstWrn} (NEXORA Asset One)\nTo: Underwriting & OEM AMC Desk\nCC: Finance & Asset Governance (alerts@nexora.com)\n\nDear Partner / Underwriting & OEM Support Team,\n\nWe are initiating our scheduled compliance and renewal cycle for NEXORA Asset One Pvt Ltd and request formal renewal quotes for the following expiring coverages:\n\nA. EXPIRING / DUE INSURANCE POLICIES (${insList.length}):\n${insSection}\n\nB. EXPIRING / DUE OEM WARRANTIES (${wrnList.length}):\n${wrnSection}\n\nAction Requested:\n1. Please issue updated renewal quotation(s), endorsement schedule, and uninterrupted coverage confirmation prior to expiry.\n2. Include GST-compliant Tax Invoice with HSN/SAC codes for Input Tax Credit (ITC) verification.\n\nWarm regards,\nAsset Governance & Finance Desk\nNEXORA ASSET ONE PVT LTD`,
     };
   }
 
@@ -542,12 +606,48 @@ export function hasSuspiciousExcessiveTypo(text: string): boolean {
   }
   const tokens = tokenizeWords(text);
   if (tokens.length === 0) return true;
-  const keyVerbs = [
+
+  const qLower = text.toLowerCase().trim();
+  const isGeneralQuestionOrGenPrompt =
+    /^(what|who|where|when|why|how|explain|define|search|google|compare|calculate|compute|tell me|write|compose|generate|draft|check|compliance|list|look up|lookup|latest|current|today|news)\b/.test(
+      qLower
+    );
+
+  // Skip excessive-typo command rejection for genuine informational/web/ERP lookup queries
+  if (isGeneralQuestionOrGenPrompt && !tokens.some((t) => /([a-z])\1{2,}/.test(t))) {
+    return false;
+  }
+
+  // Only treat messages with no question words as potential command phrases; protect proper nouns like "Thermax"
+  const startsWithCommandIntent = coreCommandStarters(tokens);
+  function coreCommandStarters(toks: string[]): boolean {
+    const first = toks[0] ?? "";
+    const commandVerbs = [
+      "open",
+      "export",
+      "download",
+      "create",
+      "new",
+      "change",
+      "switch",
+      "turn",
+      "enable",
+      "disable",
+      "back",
+      "return",
+      "full",
+      "exit",
+      "go",
+      "take",
+    ];
+    return commandVerbs.some((v) => damerauLevenshtein(first, v) <= 4);
+  }
+
+  const coreCommands = [
     "open",
     "export",
     "download",
     "create",
-    "new",
     "report",
     "analyse",
     "analyze",
@@ -556,79 +656,83 @@ export function hasSuspiciousExcessiveTypo(text: string): boolean {
     "turn",
     "enable",
     "disable",
-    "set",
-    "make",
     "translate",
-    "use",
-    "apply",
-    "back",
-    "return",
-    "enter",
-    "exit",
-    "leave",
-    "close",
-  ];
-  const allModuleWords = new Set<string>([
-    "settings",
-    "profile",
-    "dashboard",
-    "home",
-    "csv",
-    "excel",
-    "sheet",
+    "fullscreen",
+    "screen",
     "dark",
     "light",
-    "white",
-    "mode",
     "theme",
-    "color",
-    "colour",
     "language",
-    "lang",
     "tamil",
     "malayalam",
     "hindi",
     "english",
-    "orange",
-    "blue",
-    "green",
-    "red",
-    "purple",
-    "maroon",
-    "full",
-    "fullscreen",
-    "normal",
-    "app",
-    "ui",
-    "web",
-    "webpage",
-    "website",
-    "site",
-    "screen",
-    "application",
-    "system",
-    "now",
-    "can",
-    "you",
-    "want",
-    "need",
-    "entire",
-    "whole",
-    "go",
-  ]);
-  for (const aliases of Object.values(MODULE_ALIASES)) {
-    for (const a of aliases) {
-      for (const w of a.split(/\s+/)) allModuleWords.add(w);
+    "dashboard",
+    "settings",
+    "profile",
+    "master",
+    "disposal",
+    "transfer",
+    "acquisition",
+    "depreciation",
+    "amortisation",
+    "category",
+    "location",
+    "assignment",
+    "employee",
+    "financial",
+    "accounting",
+    "warranty",
+    "insurance",
+    "maintenance",
+    "verification",
+    "approval",
+    "documents",
+    "schedule",
+    "compliance",
+    "renewal",
+  ];
+
+  // Guard obvious single-token keyboard-smash gibberish (e.g. "asdfghjkl", "qwertyuiop")
+  if (tokens.length === 1) {
+    const only = tokens[0];
+    const vowelCount = (only.match(/[aeiou]/g) ?? []).length;
+    const isCommonShortErp =
+      Boolean(resolveModuleFromText(only)) ||
+      ["back", "dark", "light", "tamil", "hindi", "english", "malayalam", "fullscreen"].some(
+        (w) => isFuzzyKeywordMatch(only, w).matched
+      );
+    if (
+      !isCommonShortErp &&
+      only.length >= 6 &&
+      (/asdf|qwer|zxcv|hjkl/i.test(only) || vowelCount <= 1)
+    ) {
+      return true;
     }
   }
+  const hasScreenLike = tokens.some(
+    (t) => isFuzzyKeywordMatch(t, "screen").matched || damerauLevenshtein(t, "screen") <= 4
+  );
+  const fullCommands = hasScreenLike ? [...coreCommands, "full", "exit"] : coreCommands;
 
   for (const tok of tokens) {
     if (COMMAND_STOP_WORDS.has(tok) || tok.length <= 2) continue;
     if (/^ast-|^emp-|^cat-|^loc-|\d/.test(tok)) continue;
 
-    // Check if token is within <= 2 of ANY known verb/module word
+    // Never flag normal questions unless a token is a stretched repeat typo of a command word
+    if (isGeneralQuestionOrGenPrompt && !/([a-z])\1{2,}/.test(tok)) {
+      continue;
+    }
+
+    // Only check distance 3..4 typo misses when token has stretched repeats or message is a command
+    const hasRepeatStretch = /([a-z])\1{2,}/.test(tok);
+    if (!hasRepeatStretch && !startsWithCommandIntent) {
+      continue;
+    }
+
+    // Check if token is already within <= 2 of ANY core command/module word
     let withinTwo = false;
-    for (const kv of [...keyVerbs, ...Array.from(allModuleWords)]) {
+    for (const kv of fullCommands) {
       if (isFuzzyKeywordMatch(tok, kv).matched) {
         withinTwo = true;
         break;
@@ -636,10 +740,14 @@ export function hasSuspiciousExcessiveTypo(text: string): boolean {
     }
     if (withinTwo) continue;
 
-    // If token is a near-miss with distance 3..4 from a core verb or module word (e.g. opwnnn, exppport, mastrrrr)
-    for (const kv of [...keyVerbs, ...Array.from(allModuleWords)]) {
+    // Flag near-miss >2-letter typo (distance 3..4 from a distinct command/module word)
+    for (const kv of fullCommands) {
       const dist = damerauLevenshtein(tok, kv);
-      if (dist >= 3 && dist <= 4 && commonCharCount(tok, kv) >= Math.min(3, kv.length - 1)) {
+      if (
+        dist >= 3 &&
+        dist <= 4 &&
+        commonCharCount(tok, kv) >= Math.min(3, kv.length - 1)
+      ) {
         return true;
       }
     }
@@ -748,6 +856,9 @@ const NON_PREF_VERB_WORDS = new Set([
   "name",
   "date",
   "sale",
+  "rate",
+  "late",
+  "gate",
   "get",
   "see",
   "let",
@@ -760,6 +871,7 @@ const NON_PREF_VERB_WORDS = new Set([
   "code",
   "node",
 ]);
+const NON_LANG_WORDS = new Set(["india", "indian", "email", "mail", "find", "kind", "bind", "mind"]);
 
 function matchesPrefVerb(tokens: string[]): boolean {
   return tokens.some((tok) => {
@@ -789,8 +901,11 @@ export function resolveUiPreferenceCommand(text: string): UiPreferenceCommand | 
   const q = text.toLowerCase().trim();
   const tokens = tokenizeWords(q);
 
-  // Skip informational questions like "what is dark mode?"
-  const isQuestion = /^(what|why|how|explain|describe|tell me about|difference)\b/.test(q);
+  // Skip informational / external search queries like "what is dark mode?" or "search google for..."
+  const isQuestion =
+    /^(what|why|how|who|where|when|explain|describe|tell me about|difference|search|google)\b/.test(
+      q
+    );
   if (isQuestion) return null;
 
   const hasVerb = matchesPrefVerb(tokens);
@@ -841,7 +956,8 @@ export function resolveUiPreferenceCommand(text: string): UiPreferenceCommand | 
         matchedLangExact = true;
         break;
       }
-      if (findFuzzyVerb(tokens, [target.word])) {
+      const filteredLangTokens = tokens.filter((t) => !NON_LANG_WORDS.has(t));
+      if (findFuzzyVerb(filteredLangTokens, [target.word])) {
         matchedLang = target;
         break;
       }
@@ -1035,6 +1151,16 @@ export function resolveNavigationCommand(
   const q = text.toLowerCase().trim();
   const tokens = tokenizeWords(q);
 
+  // Skip informational queries, web searches, and asset/web lookups
+  if (
+    /^(what|why|how|who|where|when|explain|describe|tell me|search|google|look up|lookup|latest|current)\b/.test(
+      q
+    ) ||
+    tokens.includes("news")
+  ) {
+    return null;
+  }
+
   // Avoid stealing explicit work-order ticket creation with AST tag or issue description
   if (q.includes("work order") && /\b(for|ast-|inspect|repair)\b/.test(q)) {
     return null;
@@ -1049,7 +1175,11 @@ export function resolveNavigationCommand(
     "back",
     "return",
   ]);
-  const newVerb = findFuzzyVerb(tokens, ["new", "create", "add"]);
+  const nonCreateWords = new Set(["rate", "date", "gate", "late", "state", "plate"]);
+  const newVerb = findFuzzyVerb(
+    tokens.filter((t) => !nonCreateWords.has(t)),
+    ["new", "create", "add"]
+  );
   const goToMatch = /\b(go to|take me to|show page|go back)\b/.test(q);
   const isBack =
     Boolean(findFuzzyVerb(tokens, ["back", "return"])) || /\bgo back\b/.test(q);

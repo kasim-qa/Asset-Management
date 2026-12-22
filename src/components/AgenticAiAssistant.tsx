@@ -14,6 +14,7 @@ import {
   FileText,
   Globe,
   Maximize2,
+  Mic,
   Minimize2,
   RotateCcw,
   Send,
@@ -92,7 +93,13 @@ interface WebSource {
   title: string;
   url: string;
   snippet: string;
-  provider: "Wikipedia" | "DuckDuckGo" | "Statutory Knowledge Base";
+  provider:
+    | "Google Search"
+    | "Google News"
+    | "Web Search"
+    | "Wikipedia"
+    | "DuckDuckGo"
+    | "Statutory Knowledge Base";
 }
 
 interface GeneratedDraft {
@@ -141,54 +148,72 @@ const WELCOME_MESSAGE: ChatMessage = {
 };
 
 const STARTER_PROMPTS = [
+  "Draft renewal email for expiring insurance & warranty",
+  "Check compliance & renewal alerts",
   "Open new Asset Master",
   "Export CSV in Asset Master",
   "Give report for this module",
-  "Open Asset Acquisition",
-  "Look up Thermax & check AST-BLR-012",
-  "Draft renewal email for expiring insurance & warranty",
+  "What is Ind AS 38 amortisation?",
 ];
 
 function renderFormattedText(text: string) {
-  const parts = text.split(/(\*\*[^*]+\*\*)/g);
-  return parts.map((p, idx) =>
-    p.startsWith("**") && p.endsWith("**") ? (
-      <strong key={idx} className="font-bold text-slate-900 dark:text-white">
-        {p.slice(2, -2)}
-      </strong>
-    ) : (
-      <React.Fragment key={idx}>{p}</React.Fragment>
-    )
-  );
+  const parts = text.split(/(\*\*[^*]+\*\*|\[[^\]]+\]\(https?:\/\/[^)]+\))/g);
+  return parts.map((p, idx) => {
+    if (p.startsWith("**") && p.endsWith("**")) {
+      return (
+        <strong key={idx} className="font-bold text-slate-900 dark:text-white">
+          {p.slice(2, -2)}
+        </strong>
+      );
+    }
+    const linkMatch = p.match(/^\[([^\]]+)\]\((https?:\/\/[^)]+)\)$/);
+    if (linkMatch) {
+      return (
+        <a
+          key={idx}
+          href={linkMatch[2]}
+          target="_blank"
+          rel="noreferrer"
+          className="font-semibold underline text-sky-600 hover:text-sky-700 dark:text-sky-400"
+        >
+          {linkMatch[1]}
+        </a>
+      );
+    }
+    return <React.Fragment key={idx}>{p}</React.Fragment>;
+  });
 }
 
 export function AgenticAiAssistant() {
   const pathname = usePathname() || "/dashboard";
   const router = useRouter();
-  const { activeTheme, settings, setDarkMode, updateSettings } = useTheme();
+  const { activeTheme, settings, setDarkMode, updateSettings, updateAiSettings } =
+    useTheme();
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [configOpen, setConfigOpen] = useState(false);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [copiedId, setCopiedId] = useState("");
-  const [voiceEnabled, setVoiceEnabled] = useState<boolean>(true);
   const [isSpeaking, setIsSpeaking] = useState(false);
-  const voiceEnabledRef = useRef(true);
 
-  // AI Engine Config (Built-In, n8n Workflow Webhook, Ollama, Custom Endpoint)
-  const [llmMode, setLlmMode] = useState<
-    "builtin" | "n8n" | "ollama" | "openai_compatible"
-  >("builtin");
-  const [n8nWebhookUrl, setN8nWebhookUrl] = useState(
-    "http://localhost:5678/webhook/nexora-ai"
-  );
-  const [n8nAuthToken, setN8nAuthToken] = useState("");
-  const [ollamaUrl, setOllamaUrl] = useState("http://127.0.0.1:11434");
-  const [ollamaModel, setOllamaModel] = useState("llama3.2");
-  const [openAiBaseUrl, setOpenAiBaseUrl] = useState("https://openrouter.ai/api/v1");
-  const [openAiModel, setOpenAiModel] = useState("meta-llama/llama-3.3-70b-instruct:free");
-  const [openAiApiKey, setOpenAiApiKey] = useState("");
+  const aiCfg = settings.ai;
+  const voiceEnabled = aiCfg.voiceEnabled;
+  const voiceAccent = aiCfg.voiceAccent;
+  const webSearchEnabled = aiCfg.webSearchEnabled;
+  const llmMode = aiCfg.llmMode;
+  const n8nWebhookUrl = aiCfg.n8nWebhookUrl;
+  const n8nAuthToken = aiCfg.n8nAuthToken;
+  const ollamaUrl = aiCfg.ollamaUrl;
+  const ollamaModel = aiCfg.ollamaModel;
+  const openAiBaseUrl = aiCfg.openAiBaseUrl;
+  const openAiModel = aiCfg.openAiModel;
+  const openAiApiKey = aiCfg.openAiApiKey;
+
+  const voiceEnabledRef = useRef(voiceEnabled);
+  const voiceAccentRef = useRef(voiceAccent);
+  voiceEnabledRef.current = voiceEnabled;
+  voiceAccentRef.current = voiceAccent;
 
   const [expandedTraceIds, setExpandedTraceIds] = useState<Record<string, boolean>>({});
   const [messages, setMessages] = useState<ChatMessage[]>([WELCOME_MESSAGE]);
@@ -203,16 +228,6 @@ export function AgenticAiAssistant() {
 
   useEffect(() => {
     try {
-      const saved = localStorage.getItem("nexora_ai_engine_v2");
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed.llmMode) setLlmMode(parsed.llmMode);
-        if (parsed.n8nWebhookUrl) setN8nWebhookUrl(parsed.n8nWebhookUrl);
-        if (parsed.ollamaUrl) setOllamaUrl(parsed.ollamaUrl);
-        if (parsed.ollamaModel) setOllamaModel(parsed.ollamaModel);
-        if (parsed.openAiBaseUrl) setOpenAiBaseUrl(parsed.openAiBaseUrl);
-        if (parsed.openAiModel) setOpenAiModel(parsed.openAiModel);
-      }
       const savedMsgs = sessionStorage.getItem("nexora_ai_messages");
       if (savedMsgs) {
         const arr = JSON.parse(savedMsgs);
@@ -221,36 +236,10 @@ export function AgenticAiAssistant() {
       if (sessionStorage.getItem("nexora_ai_open") === "true") {
         setOpen(true);
       }
-      const savedVoice = localStorage.getItem("nexora_ai_voice_enabled");
-      if (savedVoice === "false") {
-        setVoiceEnabled(false);
-        voiceEnabledRef.current = false;
-      } else {
-        setVoiceEnabled(true);
-        voiceEnabledRef.current = true;
-      }
     } catch {
       // Ignore storage error
     }
   }, []);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(
-        "nexora_ai_engine_v2",
-        JSON.stringify({
-          llmMode,
-          n8nWebhookUrl,
-          ollamaUrl,
-          ollamaModel,
-          openAiBaseUrl,
-          openAiModel,
-        })
-      );
-    } catch {
-      // Ignore storage error
-    }
-  }, [llmMode, n8nWebhookUrl, ollamaUrl, ollamaModel, openAiBaseUrl, openAiModel]);
 
   useEffect(() => {
     try {
@@ -300,6 +289,7 @@ export function AgenticAiAssistant() {
           message: query,
           currentPath: pathname,
           history: historySnapshot,
+          webSearchEnabled,
           llmMode,
           n8nWebhookUrl,
           n8nAuthToken,
@@ -327,7 +317,7 @@ export function AgenticAiAssistant() {
       };
       setMessages((prev) => [...prev, assistantMsg]);
 
-      // Tari-style AI voice reply after prompt response
+      // AI voice reply (Global Tari or Indian Accent) after prompt response
       if (voiceEnabledRef.current && assistantMsg.text) {
         const nextVoiceLang =
           data.uiAction?.type === "set_language"
@@ -335,6 +325,7 @@ export function AgenticAiAssistant() {
             : settings.language;
         speakNexoraReply(assistantMsg.text, {
           language: nextVoiceLang,
+          accent: voiceAccentRef.current,
           onSpeakingChange: setIsSpeaking,
         });
       }
@@ -450,6 +441,7 @@ export function AgenticAiAssistant() {
       if (voiceEnabledRef.current && data.reply) {
         speakNexoraReply(data.reply, {
           language: settings.language,
+          accent: voiceAccentRef.current,
           onSpeakingChange: setIsSpeaking,
         });
       }
@@ -473,16 +465,31 @@ export function AgenticAiAssistant() {
 
   function toggleVoice() {
     const next = !voiceEnabled;
-    setVoiceEnabled(next);
     voiceEnabledRef.current = next;
-    try {
-      localStorage.setItem("nexora_ai_voice_enabled", String(next));
-    } catch {
-      // Ignore storage error
-    }
+    updateAiSettings({ voiceEnabled: next });
     if (!next) {
       stopNexoraVoice();
       setIsSpeaking(false);
+    }
+  }
+
+  function toggleVoiceAccent() {
+    const next = voiceAccent === "indian" ? "tari" : "indian";
+    voiceAccentRef.current = next;
+    updateAiSettings({ voiceAccent: next });
+    stopNexoraVoice();
+    setIsSpeaking(false);
+    if (voiceEnabledRef.current) {
+      speakNexoraReply(
+        next === "indian"
+          ? "Switched to Indian accent AI voice."
+          : "Switched to Global Tari voice.",
+        {
+          language: settings.language,
+          accent: next,
+          onSpeakingChange: setIsSpeaking,
+        }
+      );
     }
   }
 
@@ -572,8 +579,12 @@ export function AgenticAiAssistant() {
                 title={
                   voiceEnabled
                     ? isSpeaking
-                      ? "Speaking — click to mute AI voice"
-                      : "AI Voice On (Tari) — click to mute"
+                      ? `Speaking (${
+                          voiceAccent === "indian" ? "Indian" : "Tari"
+                        }) — click to mute`
+                      : `AI Voice On (${
+                          voiceAccent === "indian" ? "Indian Accent" : "Global Tari"
+                        }) — click to mute`
                     : "AI Voice Muted — click to enable sound"
                 }
                 className={`rounded-lg p-1.5 hover:bg-white/15 cursor-pointer transition-colors ${
@@ -589,6 +600,25 @@ export function AgenticAiAssistant() {
                 ) : (
                   <VolumeX className="h-3.5 w-3.5" />
                 )}
+              </button>
+              <button
+                type="button"
+                onClick={toggleVoiceAccent}
+                aria-label="Switch AI voice accent"
+                data-voice-accent={voiceAccent}
+                title={
+                  voiceAccent === "indian"
+                    ? "Voice: Indian Accent (en-IN) — click to switch to Global Tari"
+                    : "Voice: Global Tari — click to switch to Indian Accent (en-IN)"
+                }
+                className={`inline-flex items-center gap-0.5 rounded-lg px-1.5 py-1 text-[10px] font-bold hover:bg-white/15 cursor-pointer transition-colors ${
+                  voiceAccent === "indian"
+                    ? "bg-white/25 text-white ring-1 ring-white/40"
+                    : "text-white/90"
+                }`}
+              >
+                <Mic className="h-3 w-3" />
+                <span>{voiceAccent === "indian" ? "IN" : "Tari"}</span>
               </button>
               <button
                 type="button"
@@ -632,13 +662,13 @@ export function AgenticAiAssistant() {
                 <select
                   value={llmMode}
                   onChange={(e) =>
-                    setLlmMode(
-                      e.target.value as
+                    updateAiSettings({
+                      llmMode: e.target.value as
                         | "builtin"
                         | "n8n"
                         | "ollama"
-                        | "openai_compatible"
-                    )
+                        | "openai_compatible",
+                    })
                   }
                   className="rounded-md border border-slate-300 bg-white px-2 py-1 text-[11px] font-semibold dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                 >
@@ -648,25 +678,36 @@ export function AgenticAiAssistant() {
                   <option value="openai_compatible">Custom AI Endpoint</option>
                 </select>
               </div>
-              <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                Analyzes any open module page for live reports, executes direct{" "}
-                <em>&quot;Open [Module]&quot;</em> commands, and optionally
-                routes queries through your <strong>n8n Webhook</strong>.
-              </p>
+              <div className="flex items-center justify-between gap-2 text-[10px] text-slate-500 dark:text-slate-400">
+                <span>
+                  Web &amp; Google Search + ERP reports. Configure full defaults in{" "}
+                  <Link
+                    href="/settings#nexora-ai"
+                    className="font-semibold underline text-sky-600 dark:text-sky-400"
+                  >
+                    Settings
+                  </Link>
+                  .
+                </span>
+              </div>
 
               {llmMode === "n8n" && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <input
                     type="text"
                     value={n8nWebhookUrl}
-                    onChange={(e) => setN8nWebhookUrl(e.target.value)}
+                    onChange={(e) =>
+                      updateAiSettings({ n8nWebhookUrl: e.target.value })
+                    }
                     placeholder="http://localhost:5678/webhook/nexora-ai"
                     className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                   />
                   <input
                     type="password"
                     value={n8nAuthToken}
-                    onChange={(e) => setN8nAuthToken(e.target.value)}
+                    onChange={(e) =>
+                      updateAiSettings({ n8nAuthToken: e.target.value })
+                    }
                     placeholder="Optional n8n Bearer Token"
                     className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                   />
@@ -678,13 +719,17 @@ export function AgenticAiAssistant() {
                   <input
                     type="text"
                     value={ollamaUrl}
-                    onChange={(e) => setOllamaUrl(e.target.value)}
+                    onChange={(e) =>
+                      updateAiSettings({ ollamaUrl: e.target.value })
+                    }
                     placeholder="http://127.0.0.1:11434"
                     className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                   />
                   <select
                     value={ollamaModel}
-                    onChange={(e) => setOllamaModel(e.target.value)}
+                    onChange={(e) =>
+                      updateAiSettings({ ollamaModel: e.target.value })
+                    }
                     className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                   >
                     <option value="llama3.2">llama3.2</option>
@@ -700,21 +745,27 @@ export function AgenticAiAssistant() {
                   <input
                     type="text"
                     value={openAiBaseUrl}
-                    onChange={(e) => setOpenAiBaseUrl(e.target.value)}
+                    onChange={(e) =>
+                      updateAiSettings({ openAiBaseUrl: e.target.value })
+                    }
                     placeholder="Base URL"
                     className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-[11px] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                   />
                   <input
                     type="text"
                     value={openAiModel}
-                    onChange={(e) => setOpenAiModel(e.target.value)}
+                    onChange={(e) =>
+                      updateAiSettings({ openAiModel: e.target.value })
+                    }
                     placeholder="Model ID"
                     className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-[11px] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                   />
                   <input
                     type="password"
                     value={openAiApiKey}
-                    onChange={(e) => setOpenAiApiKey(e.target.value)}
+                    onChange={(e) =>
+                      updateAiSettings({ openAiApiKey: e.target.value })
+                    }
                     placeholder="Optional API Key"
                     className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-[11px] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                   />
@@ -749,10 +800,26 @@ export function AgenticAiAssistant() {
                     {m.role === "assistant" && m.engine && (
                       <div
                         style={{ color: activeTheme.primary }}
-                        className="mb-1.5 flex flex-wrap items-center gap-1.5 text-[9px] font-bold uppercase tracking-wider dark:text-rose-400"
+                        className="mb-1.5 flex flex-wrap items-center justify-between gap-1.5 text-[9px] font-bold uppercase tracking-wider dark:text-rose-400"
                       >
-                        <NexoraAiStarsIcon className="h-3.5 w-3.5" />
-                        <span>{m.engine}</span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <NexoraAiStarsIcon className="h-3.5 w-3.5" />
+                          <span>{m.engine}</span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            speakNexoraReply(m.text, {
+                              language: settings.language,
+                              accent: voiceAccent,
+                              onSpeakingChange: setIsSpeaking,
+                            })
+                          }
+                          title="Read aloud"
+                          className="rounded p-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                        >
+                          <Volume2 className="h-3 w-3" />
+                        </button>
                       </div>
                     )}
 

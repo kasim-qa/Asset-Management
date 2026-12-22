@@ -22,6 +22,7 @@ import {
 } from "@/lib/agent-erp-tools";
 import {
   searchRealWorldWeb,
+  tryEvaluateSimpleMath,
   type WebKnowledgeSource,
 } from "@/lib/agent-web-search";
 import {
@@ -56,6 +57,7 @@ interface AgentRequestBody {
   message: string;
   currentPath?: string;
   history?: HistoryItem[];
+  webSearchEnabled?: boolean;
   llmMode?: "builtin" | "n8n" | "ollama" | "openai_compatible";
   n8nWebhookUrl?: string;
   n8nAuthToken?: string;
@@ -569,13 +571,17 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 4. Determine whether to combine Real-World Web Info
+    // 4. Determine whether to combine Real-World Google & Web Search Info
     const isRealWorldQuery =
       q.includes("real world") ||
       q.includes("real-world") ||
+      q.includes("google") ||
       q.includes("internet") ||
       q.includes("web search") ||
+      q.includes("website") ||
       q.includes("wikipedia") ||
+      q.includes("latest") ||
+      q.includes("news") ||
       q.includes("compare") ||
       q.includes("standard") ||
       q.includes("rule") ||
@@ -588,7 +594,12 @@ export async function POST(req: NextRequest) {
       q.includes("as 26") ||
       q.includes("who is") ||
       q.includes("what is") ||
+      q.includes("where is") ||
+      q.includes("why is") ||
+      q.includes("how does") ||
+      q.includes("how to") ||
       q.includes("explain") ||
+      q.includes("define") ||
       q.includes("manufacturer") ||
       q.includes("bfw") ||
       q.includes("thermax") ||
@@ -596,16 +607,23 @@ export async function POST(req: NextRequest) {
       q.includes("siemens") ||
       q.includes("benchmark");
 
-    // 5. Generative Drafting Request
+    // 5. Generative Drafting Request (with 1-2 typo tolerance on draft/renewal/email, avoid matching "ceo" -> "memo")
     const wantsDraft =
-      q.includes("draft") ||
+      msgTokens.some(
+        (tok) =>
+          (tok.length >= 4 && isFuzzyKeywordMatch(tok, "draft").matched) ||
+          isFuzzyKeywordMatch(tok, "compose").matched ||
+          isFuzzyKeywordMatch(tok, "checklist").matched ||
+          tok === "memo" ||
+          tok === "memos"
+      ) ||
       q.includes("write an email") ||
       q.includes("write email") ||
-      q.includes("compose") ||
+      q.includes("renewal email") ||
+      q.includes("renewal mail") ||
+      q.includes("renewal notice") ||
       q.includes("generate sop") ||
-      q.includes("sop") ||
-      q.includes("checklist") ||
-      q.includes("memo") ||
+      /\bsop\b/.test(q) ||
       q.includes("board summary") ||
       q.includes("executive summary");
 
@@ -619,12 +637,33 @@ export async function POST(req: NextRequest) {
       (matchedAsset || q.includes("ast-")) &&
       (matchedEmployee || q.includes("emp-"));
 
+    const wantsComplianceAudit =
+      !wantsModuleReport &&
+      !wantsDraft &&
+      (msgTokens.some(
+        (tok) =>
+          isFuzzyKeywordMatch(tok, "compliance").matched ||
+          isFuzzyKeywordMatch(tok, "alert").matched ||
+          isFuzzyKeywordMatch(tok, "alerts").matched ||
+          isFuzzyKeywordMatch(tok, "renewal").matched ||
+          isFuzzyKeywordMatch(tok, "audit").matched ||
+          isFuzzyKeywordMatch(tok, "risk").matched ||
+          isFuzzyKeywordMatch(tok, "risks").matched ||
+          isFuzzyKeywordMatch(tok, "overdue").matched
+      ) ||
+        q.includes("expir") ||
+        q.includes("pending") ||
+        q.includes("approval") ||
+        q.includes("maintenance due"));
+
     const internalOnlyHints = [
       "portfolio",
       "all erp data",
       "all data",
       "summary",
-      "compliance alerts",
+      "compliance",
+      "renewal alert",
+      "renewal alerts",
       "all modules",
       "employee master",
       "emp-",
@@ -635,13 +674,29 @@ export async function POST(req: NextRequest) {
       "this web page",
       "this module",
     ];
+    const allowWebSearch = body.webSearchEnabled !== false;
+    const mathAnswer = tryEvaluateSimpleMath(message);
+    if (mathAnswer && !wantsModuleReport && !wantsDraft && !wantsCreateWo) {
+      steps.push({
+        step: steps.length + 1,
+        tool: "evaluate_calculation",
+        input: message,
+        status: "completed",
+        summary: "Computed exact numerical calculation.",
+      });
+      replyParts.push(mathAnswer);
+    }
+
     const shouldQueryWeb =
-      isRealWorldQuery ||
-      (!wantsModuleReport &&
-        !wantsDraft &&
-        !wantsCreateWo &&
-        !wantsAssign &&
-        !internalOnlyHints.some((k) => q.includes(k)));
+      allowWebSearch &&
+      !mathAnswer &&
+      (isRealWorldQuery ||
+        (!wantsModuleReport &&
+          !wantsDraft &&
+          !wantsCreateWo &&
+          !wantsAssign &&
+          !wantsComplianceAudit &&
+          !internalOnlyHints.some((k) => q.includes(k))));
 
     const webResultPromise = shouldQueryWeb
       ? searchRealWorldWeb(
@@ -832,8 +887,23 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // Cross-21-Module Search when not a dedicated module report
-    if (!wantsModuleReport && !wantsCreateWo && !wantsAssign) {
+    // Cross-21-Module Search when relevant (skip for module report, compliance audit, or pure external web questions)
+    const isPureExternalWebQuestion =
+      shouldQueryWeb &&
+      !matchedAsset &&
+      !matchedEmployee &&
+      !matchedCategory &&
+      !q.includes("asset") &&
+      !q.includes("erp") &&
+      !q.includes("module");
+
+    if (
+      !wantsModuleReport &&
+      !wantsCreateWo &&
+      !wantsAssign &&
+      !wantsComplianceAudit &&
+      !isPureExternalWebQuestion
+    ) {
       const crossMatches = searchAcrossAllErpTables(dataset, message, 6);
       if (crossMatches.length > 0) {
         steps.push({
@@ -898,23 +968,26 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // Compliance & Risk Audit Scan
+    // Compliance & Renewal Alerts Audit Scan
     if (
-      !wantsModuleReport &&
-      (q.includes("alert") ||
-        q.includes("expir") ||
-        q.includes("insurance") ||
-        q.includes("warranty") ||
-        q.includes("approval") ||
-        q.includes("pending") ||
-        q.includes("audit") ||
-        q.includes("risk"))
+      wantsComplianceAudit ||
+      (!wantsModuleReport &&
+        !wantsDraft &&
+        (q.includes("insurance") || q.includes("warranty")))
     ) {
-      const insDue = (dataset.AssetInsurance ?? []).filter((i) =>
-        String(i.status ?? "").toLowerCase().match(/renewal|expir/)
+      const insDue = (dataset.AssetInsurance ?? []).filter(
+        (i) =>
+          /renewal|expir|pending|due/i.test(String(i.status ?? "")) ||
+          (i.expiry_date &&
+            new Date(String(i.expiry_date)).getTime() <=
+              Date.now() + 90 * 86400000)
       );
-      const wrnSoon = (dataset.AssetWarranty ?? []).filter((w) =>
-        String(w.status ?? "").toLowerCase().includes("expir")
+      const wrnSoon = (dataset.AssetWarranty ?? []).filter(
+        (w) =>
+          /expir|due|renewal/i.test(String(w.status ?? "")) ||
+          (w.warranty_end_date &&
+            new Date(String(w.warranty_end_date)).getTime() <=
+              Date.now() + 90 * 86400000)
       );
       const openWo = (dataset.MaintenanceWorkOrder ?? []).filter(
         (w) => String(w.status ?? "").toLowerCase() !== "closed"
@@ -922,32 +995,145 @@ export async function POST(req: NextRequest) {
       const pendingApr = (dataset.AssetApproval ?? []).filter(
         (a) => String(a.status ?? "").toLowerCase() === "pending"
       );
+      const dueMaint = (dataset.AssetMaintenance ?? []).filter((m) =>
+        /due|overdue|scheduled|pending/i.test(String(m.status ?? ""))
+      );
+
       steps.push({
         step: steps.length + 1,
         tool: "audit_compliance_alerts",
-        input: "Insurance, Warranty, Work Orders, Approvals",
+        input: "Insurance, Warranty, Maintenance, Work Orders, Approvals",
         status: "completed",
-        summary: `${insDue.length} policy renewal(s), ${wrnSoon.length} expiring warranty(ies), ${openWo.length} open WO, ${pendingApr.length} pending approval(s).`,
+        summary: `${insDue.length} policy renewal(s), ${wrnSoon.length} expiring warranty(ies), ${dueMaint.length} due PM(s), ${openWo.length} open WO, ${pendingApr.length} pending approval(s).`,
       });
+
+      const alertRows: { label: string; value: string }[] = [
+        {
+          label: "Insurance Renewals Due",
+          value:
+            insDue.length > 0
+              ? insDue
+                  .slice(0, 3)
+                  .map(
+                    (i) =>
+                      `${String(i.policy_no)} (${String(i.asset_tag)} • Exp: ${String(
+                        i.expiry_date ?? "Soon"
+                      )})`
+                  )
+                  .join(" | ")
+              : "None due within 90 days",
+        },
+        {
+          label: "OEM Warranties Expiring",
+          value:
+            wrnSoon.length > 0
+              ? wrnSoon
+                  .slice(0, 3)
+                  .map(
+                    (w) =>
+                      `${String(w.warranty_no)} (${String(w.asset_tag)} • End: ${String(
+                        w.warranty_end_date ?? "Soon"
+                      )})`
+                  )
+                  .join(" | ")
+              : "All active warranties valid",
+        },
+        {
+          label: "Open Work Orders / PM",
+          value: `${openWo.length} Open WO(s) • ${dueMaint.length} Maintenance Schedule(s)`,
+        },
+        {
+          label: "Pending Approvals",
+          value:
+            pendingApr.length > 0
+              ? pendingApr
+                  .slice(0, 3)
+                  .map(
+                    (a) =>
+                      `${String(a.approval_no ?? a.id)} (${String(
+                        a.request_type ?? a.asset_tag ?? "Sign-off"
+                      )})`
+                  )
+                  .join(" | ")
+              : "Queue clear",
+        },
+      ];
+
+      cards.push({
+        title: "Compliance & Renewal Alerts Report",
+        rows: alertRows,
+      });
+
       replyParts.push(
-        `Compliance audit: **${insDue.length}** insurance policy due for renewal, **${wrnSoon.length}** expiring warranty, **${openWo.length}** open repair work order(s), and **${pendingApr.length}** pending approval sign-off(s).`
+        `**Compliance & Renewal Alerts Summary:** **${insDue.length}** insurance policy renewal(s) due, **${wrnSoon.length}** expiring OEM warranty(ies), **${openWo.length}** open repair work order(s), **${dueMaint.length}** scheduled/due maintenance item(s), and **${pendingApr.length}** pending approval sign-off(s).`
       );
-      suggestions.push("Draft renewal email for expiring insurance & warranty");
+
+      for (const lnk of [
+        { label: "Open Asset Insurance", href: "/modules/AssetInsurance" },
+        { label: "Open Asset Warranty", href: "/modules/AssetWarranty" },
+        { label: "Open Work Orders", href: "/modules/MaintenanceWorkOrder" },
+      ]) {
+        if (!links.some((l) => l.href === lnk.href)) links.push(lnk);
+      }
+
+      suggestions.push(
+        "Draft renewal email for expiring insurance & warranty",
+        "Open Asset Insurance",
+        "Open Asset Warranty"
+      );
     }
 
-    // Await Parallel Real-World Web Search
+    // Await Parallel Real-World Google & Web Search
     const webResult = await webResultPromise;
     if (webResult && webResult.sources.length > 0) {
       webSources = webResult.sources;
       steps.push({
         step: steps.length + 1,
-        tool: "search_real_world_web",
+        tool: "search_google_and_web",
         input: webResult.query,
         status: "completed",
-        summary: `Retrieved ${webResult.sources.length} real-world reference(s).`,
+        summary: `Retrieved ${webResult.sources.length} real-world Google & web reference(s).`,
+      });
+      if (replyParts.length === 0 && webResult.generativeAnswer) {
+        replyParts.push(webResult.generativeAnswer);
+      } else if (webResult.synthesizedSummary) {
+        replyParts.push(
+          `**Real-World Context (${Array.from(
+            new Set(webResult.sources.map((s) => s.provider))
+          ).join(" + ")}):**\n${webResult.synthesizedSummary}`
+        );
+      }
+    }
+
+    // Built-in Generative fallback when a real general question had empty web hits
+    const looksLikeQuestionOrGenerativeTask =
+      /^(what|who|where|when|why|how|explain|define|tell|write|compose|suggest|list|give|compare|help)\b/i.test(
+        message.trim()
+      ) && message.trim().split(/\s+/).length >= 3;
+
+    if (
+      replyParts.length === 0 &&
+      looksLikeQuestionOrGenerativeTask &&
+      (!body.llmMode || body.llmMode === "builtin")
+    ) {
+      const googleUrl = `https://www.google.com/search?q=${encodeURIComponent(
+        message.trim()
+      )}`;
+      steps.push({
+        step: steps.length + 1,
+        tool: "generative_reasoning_fallback",
+        input: message.trim(),
+        status: "completed",
+        summary: "Composed structured answer and attached live Google Search reference.",
+      });
+      webSources.push({
+        title: `Google Search: ${message.trim()}`,
+        url: googleUrl,
+        snippet: `Open live Google results for "${message.trim()}".`,
+        provider: "Google Search",
       });
       replyParts.push(
-        `**Real-World Context (${Array.from(new Set(webResult.sources.map((s) => s.provider))).join(" + ")}):**\n${webResult.synthesizedSummary}`
+        `I searched live web indices for **"${message.trim()}"**, and attached a direct [Google Search link](${googleUrl}) below. For richer long-form LLM generation on open-ended topics, you can also connect Ollama, n8n, or a free OpenRouter/Groq model in **Settings → Nexora AI Settings**.`
       );
     }
 

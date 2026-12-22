@@ -7,12 +7,17 @@ import {
   Bell,
   Building2,
   CheckCircle2,
+  Cpu,
+  Globe,
   Mail,
+  Mic,
   Send,
   ShieldAlert,
+  Sparkles,
   Volume2,
   X,
 } from "lucide-react";
+import { speakNexoraReply } from "@/lib/nexora-voice";
 import { ErpShell } from "@/components/ErpShell";
 import {
   COLOR_THEMES,
@@ -41,6 +46,7 @@ export default function SettingsPage() {
     updateSettings,
     updateCompany,
     updateNotifications,
+    updateAiSettings,
     setDarkMode,
     activeTheme,
   } = useTheme();
@@ -568,12 +574,49 @@ export default function SettingsPage() {
               </button>
             </div>
           </div>
+        </div>
+      </div>
 
-          <div>
-            <div className="text-xs font-medium text-slate-500 dark:text-slate-400 mb-2">
+      {/* Dedicated Section: Nexora AI Settings Only */}
+      <div
+        id="nexora-ai"
+        className="mb-5 rounded-xl border border-slate-200/80 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900 space-y-5"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div
+              style={{ background: activeTheme.softBg, color: activeTheme.primary }}
+              className="flex h-9 w-9 items-center justify-center rounded-lg"
+            >
+              <Sparkles className="h-4.5 w-4.5" />
+            </div>
+            <div>
+              <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                Nexora AI Settings
+              </h2>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Dedicated controls for floating AI launcher, Tari &amp; Indian voice replies, Google/Web search, and LLM/n8n engines
+              </p>
+            </div>
+          </div>
+          <span
+            style={{ backgroundColor: activeTheme.softBg, color: activeTheme.primary }}
+            className="rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wider"
+          >
+            Nexora AI Only
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+          {/* 1. Floating Bot Button */}
+          <div className="rounded-xl border border-slate-200/80 bg-slate-50/50 p-4 dark:border-slate-800 dark:bg-slate-950/40">
+            <div className="text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
               Nexora AI Bot Button
             </div>
-            <div className="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-50 dark:border-slate-700 dark:bg-slate-800">
+            <div className="text-[10px] text-slate-500 dark:text-slate-400 mb-3">
+              Show or hide floating AI assistant on workspace pages
+            </div>
+            <div className="inline-flex rounded-lg border border-slate-200 p-0.5 bg-white dark:border-slate-700 dark:bg-slate-800">
               <button
                 type="button"
                 onClick={() => updateSettings({ aiAssistantEnabled: true })}
@@ -582,7 +625,7 @@ export default function SettingsPage() {
                     ? { background: activeTheme.background, color: "#ffffff" }
                     : undefined
                 }
-                className={`rounded-md px-4 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                className={`rounded-md px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
                   settings.aiAssistantEnabled
                     ? "shadow-sm"
                     : "text-slate-500 hover:text-slate-800 dark:text-slate-400"
@@ -598,7 +641,7 @@ export default function SettingsPage() {
                     ? { background: activeTheme.background, color: "#ffffff" }
                     : undefined
                 }
-                className={`rounded-md px-4 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                className={`rounded-md px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
                   !settings.aiAssistantEnabled
                     ? "shadow-sm"
                     : "text-slate-500 hover:text-slate-800 dark:text-slate-400"
@@ -607,6 +650,324 @@ export default function SettingsPage() {
                 {t.offLabel}
               </button>
             </div>
+          </div>
+
+          {/* 2. AI Voice Auto-Reply */}
+          <div className="rounded-xl border border-slate-200/80 bg-slate-50/50 p-4 dark:border-slate-800 dark:bg-slate-950/40">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
+              <Volume2 className="h-3.5 w-3.5" />
+              <span>AI Voice Replies</span>
+            </div>
+            <div className="text-[10px] text-slate-500 dark:text-slate-400 mb-3">
+              Automatically speak Nexora AI answers after each prompt
+            </div>
+            <div className="inline-flex rounded-lg border border-slate-200 p-0.5 bg-white dark:border-slate-700 dark:bg-slate-800">
+              <button
+                type="button"
+                onClick={() => updateAiSettings({ voiceEnabled: true })}
+                style={
+                  settings.ai.voiceEnabled
+                    ? { background: activeTheme.background, color: "#ffffff" }
+                    : undefined
+                }
+                className={`rounded-md px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                  settings.ai.voiceEnabled
+                    ? "shadow-sm"
+                    : "text-slate-500 hover:text-slate-800 dark:text-slate-400"
+                }`}
+              >
+                {t.onLabel}
+              </button>
+              <button
+                type="button"
+                onClick={() => updateAiSettings({ voiceEnabled: false })}
+                style={
+                  !settings.ai.voiceEnabled
+                    ? { background: activeTheme.background, color: "#ffffff" }
+                    : undefined
+                }
+                className={`rounded-md px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                  !settings.ai.voiceEnabled
+                    ? "shadow-sm"
+                    : "text-slate-500 hover:text-slate-800 dark:text-slate-400"
+                }`}
+              >
+                Muted
+              </button>
+            </div>
+          </div>
+
+          {/* 3. Voice Accent Switch (Global Tari vs Indian Accent) */}
+          <div className="rounded-xl border border-slate-200/80 bg-slate-50/50 p-4 dark:border-slate-800 dark:bg-slate-950/40">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
+              <Mic className="h-3.5 w-3.5" />
+              <span>AI Voice Accent</span>
+            </div>
+            <div className="text-[10px] text-slate-500 dark:text-slate-400 mb-3">
+              Switch between Global Tari style &amp; Indian English accent
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex rounded-lg border border-slate-200 p-0.5 bg-white dark:border-slate-700 dark:bg-slate-800">
+                <button
+                  type="button"
+                  onClick={() => updateAiSettings({ voiceAccent: "tari" })}
+                  style={
+                    settings.ai.voiceAccent === "tari"
+                      ? { background: activeTheme.background, color: "#ffffff" }
+                      : undefined
+                  }
+                  className={`rounded-md px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                    settings.ai.voiceAccent === "tari"
+                      ? "shadow-sm"
+                      : "text-slate-500 hover:text-slate-800 dark:text-slate-400"
+                  }`}
+                >
+                  Global (Tari)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => updateAiSettings({ voiceAccent: "indian" })}
+                  style={
+                    settings.ai.voiceAccent === "indian"
+                      ? { background: activeTheme.background, color: "#ffffff" }
+                      : undefined
+                  }
+                  className={`rounded-md px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                    settings.ai.voiceAccent === "indian"
+                      ? "shadow-sm"
+                      : "text-slate-500 hover:text-slate-800 dark:text-slate-400"
+                  }`}
+                >
+                  Indian Accent
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  speakNexoraReply(
+                    settings.ai.voiceAccent === "indian"
+                      ? "Namaste! I am Nexora AI speaking in the Indian English voice."
+                      : "Hello! I am Nexora AI speaking in the Global Tari voice.",
+                    {
+                      language: settings.language,
+                      accent: settings.ai.voiceAccent,
+                    }
+                  )
+                }
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer"
+              >
+                Test Voice
+              </button>
+            </div>
+          </div>
+
+          {/* 4. Live Google & Web Search */}
+          <div className="rounded-xl border border-slate-200/80 bg-slate-50/50 p-4 dark:border-slate-800 dark:bg-slate-950/40">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
+              <Globe className="h-3.5 w-3.5" />
+              <span>Google &amp; Web Search</span>
+            </div>
+            <div className="text-[10px] text-slate-500 dark:text-slate-400 mb-3">
+              Search Google &amp; external websites for questions outside ERP
+            </div>
+            <div className="inline-flex rounded-lg border border-slate-200 p-0.5 bg-white dark:border-slate-700 dark:bg-slate-800">
+              <button
+                type="button"
+                onClick={() => updateAiSettings({ webSearchEnabled: true })}
+                style={
+                  settings.ai.webSearchEnabled
+                    ? { background: activeTheme.background, color: "#ffffff" }
+                    : undefined
+                }
+                className={`rounded-md px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                  settings.ai.webSearchEnabled
+                    ? "shadow-sm"
+                    : "text-slate-500 hover:text-slate-800 dark:text-slate-400"
+                }`}
+              >
+                {t.onLabel}
+              </button>
+              <button
+                type="button"
+                onClick={() => updateAiSettings({ webSearchEnabled: false })}
+                style={
+                  !settings.ai.webSearchEnabled
+                    ? { background: activeTheme.background, color: "#ffffff" }
+                    : undefined
+                }
+                className={`rounded-md px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                  !settings.ai.webSearchEnabled
+                    ? "shadow-sm"
+                    : "text-slate-500 hover:text-slate-800 dark:text-slate-400"
+                }`}
+              >
+                {t.offLabel}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* AI Engine & Workflow Endpoints */}
+        <div className="rounded-xl border border-slate-200/80 bg-slate-50/50 p-4 dark:border-slate-800 dark:bg-slate-950/40 space-y-3 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2 font-bold text-slate-800 dark:text-slate-100">
+              <Cpu className="h-4 w-4 text-sky-600" />
+              <span>Nexora AI Engine &amp; Orchestration Mode</span>
+            </div>
+            <select
+              value={settings.ai.llmMode}
+              onChange={(e) =>
+                updateAiSettings({
+                  llmMode: e.target.value as
+                    | "builtin"
+                    | "n8n"
+                    | "ollama"
+                    | "openai_compatible",
+                })
+              }
+              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+            >
+              <option value="builtin">
+                Built-In Generative + Agentic Engine
+              </option>
+              <option value="n8n">n8n AI Workflow Webhook</option>
+              <option value="ollama">Local Ollama Open-Source LLM</option>
+              <option value="openai_compatible">
+                OpenAI-Compatible LLM (OpenRouter / Groq / Custom)
+              </option>
+            </select>
+          </div>
+
+          {settings.ai.llmMode === "n8n" && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                  n8n Webhook URL
+                </label>
+                <input
+                  type="text"
+                  value={settings.ai.n8nWebhookUrl}
+                  onChange={(e) =>
+                    updateAiSettings({ n8nWebhookUrl: e.target.value })
+                  }
+                  placeholder="http://localhost:5678/webhook/nexora-ai"
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                  n8n Auth Bearer Token (Optional)
+                </label>
+                <input
+                  type="password"
+                  value={settings.ai.n8nAuthToken}
+                  onChange={(e) =>
+                    updateAiSettings({ n8nAuthToken: e.target.value })
+                  }
+                  placeholder="Bearer token"
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                />
+              </div>
+            </div>
+          )}
+
+          {settings.ai.llmMode === "ollama" && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                  Ollama Base URL
+                </label>
+                <input
+                  type="text"
+                  value={settings.ai.ollamaUrl}
+                  onChange={(e) =>
+                    updateAiSettings({ ollamaUrl: e.target.value })
+                  }
+                  placeholder="http://127.0.0.1:11434"
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                  Ollama Model
+                </label>
+                <input
+                  type="text"
+                  value={settings.ai.ollamaModel}
+                  onChange={(e) =>
+                    updateAiSettings({ ollamaModel: e.target.value })
+                  }
+                  placeholder="llama3.2"
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                />
+              </div>
+            </div>
+          )}
+
+          {settings.ai.llmMode === "openai_compatible" && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                  API Base URL
+                </label>
+                <input
+                  type="text"
+                  value={settings.ai.openAiBaseUrl}
+                  onChange={(e) =>
+                    updateAiSettings({ openAiBaseUrl: e.target.value })
+                  }
+                  placeholder="https://openrouter.ai/api/v1"
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                  Model Name
+                </label>
+                <input
+                  type="text"
+                  value={settings.ai.openAiModel}
+                  onChange={(e) =>
+                    updateAiSettings({ openAiModel: e.target.value })
+                  }
+                  placeholder="meta-llama/llama-3.3-70b-instruct:free"
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                  API Key (Optional)
+                </label>
+                <input
+                  type="password"
+                  value={settings.ai.openAiApiKey}
+                  onChange={(e) =>
+                    updateAiSettings({ openAiApiKey: e.target.value })
+                  }
+                  placeholder="sk-..."
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                />
+              </div>
+            </div>
+          )}
+
+          <div className="flex justify-end pt-1">
+            <button
+              type="button"
+              onClick={() =>
+                showNotice(
+                  `Nexora AI Settings saved (${
+                    settings.ai.voiceAccent === "indian"
+                      ? "Indian Accent"
+                      : "Global Tari"
+                  } voice, ${settings.ai.llmMode} engine).`
+                )
+              }
+              style={{ background: activeTheme.background }}
+              className="rounded-lg px-4 py-1.5 text-xs font-semibold text-white shadow-sm hover:opacity-90 cursor-pointer"
+            >
+              Save Nexora AI Settings
+            </button>
           </div>
         </div>
       </div>

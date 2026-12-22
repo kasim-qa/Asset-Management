@@ -179,6 +179,20 @@ export interface NotificationSettings {
   escalationEmail: string;
 }
 
+export interface NexoraAiSettings {
+  voiceEnabled: boolean;
+  voiceAccent: "tari" | "indian";
+  webSearchEnabled: boolean;
+  llmMode: "builtin" | "n8n" | "ollama" | "openai_compatible";
+  n8nWebhookUrl: string;
+  n8nAuthToken: string;
+  ollamaUrl: string;
+  ollamaModel: string;
+  openAiBaseUrl: string;
+  openAiModel: string;
+  openAiApiKey: string;
+}
+
 export interface AppSettingsState {
   darkMode: boolean;
   colorThemeId: string;
@@ -193,6 +207,7 @@ export interface AppSettingsState {
   smartAdd: boolean;
   masterQuickLink: boolean;
   aiAssistantEnabled: boolean;
+  ai: NexoraAiSettings;
   profile: UserProfile;
   company: CompanyDetails;
   notifications: NotificationSettings;
@@ -212,6 +227,19 @@ const DEFAULT_SETTINGS: AppSettingsState = {
   smartAdd: true,
   masterQuickLink: false,
   aiAssistantEnabled: true,
+  ai: {
+    voiceEnabled: true,
+    voiceAccent: "tari",
+    webSearchEnabled: true,
+    llmMode: "builtin",
+    n8nWebhookUrl: "http://localhost:5678/webhook/nexora-ai",
+    n8nAuthToken: "",
+    ollamaUrl: "http://127.0.0.1:11434",
+    ollamaModel: "llama3.2",
+    openAiBaseUrl: "https://openrouter.ai/api/v1",
+    openAiModel: "meta-llama/llama-3.3-70b-instruct:free",
+    openAiApiKey: "",
+  },
   profile: {
     name: "Admin User",
     email: "admin@nexora.com",
@@ -287,6 +315,7 @@ interface ThemeContextValue {
   updateProfile: (patch: Partial<UserProfile>) => void;
   updateCompany: (patch: Partial<CompanyDetails>) => void;
   updateNotifications: (patch: Partial<NotificationSettings>) => void;
+  updateAiSettings: (patch: Partial<NexoraAiSettings>) => void;
   activeTheme: ColorThemeOption;
 }
 
@@ -299,6 +328,7 @@ const ThemeContext = createContext<ThemeContextValue>({
   updateProfile: () => {},
   updateCompany: () => {},
   updateNotifications: () => {},
+  updateAiSettings: () => {},
   activeTheme: COLOR_THEMES[5],
 });
 
@@ -324,6 +354,10 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
           bodyFontStyle: {
             ...DEFAULT_SETTINGS.bodyFontStyle,
             ...(parsed.bodyFontStyle ?? {}),
+          },
+          ai: {
+            ...DEFAULT_SETTINGS.ai,
+            ...(parsed.ai ?? {}),
           },
           profile: {
             ...DEFAULT_SETTINGS.profile,
@@ -388,6 +422,13 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     });
   }
 
+  function updateAiSettings(patch: Partial<NexoraAiSettings>) {
+    persist({
+      ...settings,
+      ai: { ...settings.ai, ...patch },
+    });
+  }
+
   function toggleDarkMode() {
     persist({ ...settings, darkMode: !settings.darkMode });
   }
@@ -410,6 +451,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         updateProfile,
         updateCompany,
         updateNotifications,
+        updateAiSettings,
         activeTheme,
       }}
     >
