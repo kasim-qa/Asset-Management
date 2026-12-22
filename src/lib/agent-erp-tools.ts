@@ -336,63 +336,324 @@ const MODULE_ALIASES: Record<string, string[]> = {
   AssetAuditLog: ["asset audit log", "audit log", "audit logs", "audit trail", "change history", "audit"],
 };
 
-export function resolveModuleFromText(text: string): { id: string; label: string } | null {
+export function damerauLevenshtein(a: string, b: string): number {
+  const m = a.length;
+  const n = b.length;
+  if (m === 0) return n;
+  if (n === 0) return m;
+  const dp: number[][] = Array.from({ length: m + 1 }, () =>
+    new Array<number>(n + 1).fill(0)
+  );
+  for (let i = 0; i <= m; i++) dp[i][0] = i;
+  for (let j = 0; j <= n; j++) dp[0][j] = j;
+
+  for (let i = 1; i <= m; i++) {
+    for (let j = 1; j <= n; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      let val = Math.min(
+        dp[i - 1][j] + 1,
+        dp[i][j - 1] + 1,
+        dp[i - 1][j - 1] + cost
+      );
+      if (
+        i > 1 &&
+        j > 1 &&
+        a[i - 1] === b[j - 2] &&
+        a[i - 2] === b[j - 1]
+      ) {
+        val = Math.min(val, dp[i - 2][j - 2] + 1);
+      }
+      dp[i][j] = val;
+    }
+  }
+  return dp[m][n];
+}
+
+function commonCharCount(a: string, b: string): number {
+  const setB = new Set(b.split(""));
+  let count = 0;
+  for (const ch of new Set(a.split(""))) {
+    if (setB.has(ch)) count++;
+  }
+  return count;
+}
+
+export function isFuzzyKeywordMatch(
+  token: string,
+  target: string
+): { matched: boolean; distance: number } {
+  const t = token.toLowerCase();
+  const k = target.toLowerCase();
+  if (t === k) return { matched: true, distance: 0 };
+  if (k.length <= 2) return { matched: false, distance: 99 };
+
+  const dist = damerauLevenshtein(t, k);
+  if (k.length === 3) {
+    // Length-3 words (new, csv, add): allow 1 typo, or 2 only if length>=3 & same first letter (e.g. neew -> new)
+    if (dist <= 1) return { matched: true, distance: dist };
+    if (dist === 2 && t.length >= 3 && t[0] === k[0] && commonCharCount(t, k) >= 2) {
+      return { matched: true, distance: dist };
+    }
+    return { matched: false, distance: dist };
+  }
+
+  if (k.length === 4) {
+    // Length-4 words (open, work, logs): allow up to 2 typos if overlap >= 2 & length >= 3 (e.g. opwn, oprn, oepn, owpn, oopn)
+    if (dist <= 2 && t.length >= 3 && commonCharCount(t, k) >= 2) {
+      return { matched: true, distance: dist };
+    }
+    return { matched: false, distance: dist };
+  }
+
+  // Length >= 5: allow single or double letter mistake (distance <= 2)
+  if (dist <= 2 && t.length >= Math.max(3, k.length - 2)) {
+    return { matched: true, distance: dist };
+  }
+  return { matched: false, distance: dist };
+}
+
+function tokenizeWords(text: string): string[] {
+  return text
+    .toLowerCase()
+    .replace(/[^a-z0-9\s-]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+}
+
+function findFuzzyVerb(
+  tokens: string[],
+  verbs: string[]
+): { verb: string; token: string; distance: number; index: number } | null {
+  let best: { verb: string; token: string; distance: number; index: number } | null =
+    null;
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i];
+    for (const v of verbs) {
+      const res = isFuzzyKeywordMatch(tok, v);
+      if (res.matched) {
+        if (!best || res.distance < best.distance) {
+          best = { verb: v, token: tok, distance: res.distance, index: i };
+        }
+      }
+    }
+  }
+  return best;
+}
+
+const COMMAND_STOP_WORDS = new Set([
+  "the",
+  "a",
+  "an",
+  "in",
+  "on",
+  "of",
+  "to",
+  "for",
+  "from",
+  "into",
+  "my",
+  "this",
+  "that",
+  "please",
+  "pls",
+  "kindly",
+  "me",
+  "page",
+  "module",
+  "tab",
+  "file",
+  "record",
+  "form",
+  "and",
+]);
+
+export function resolveModuleFromText(text: string): { id: string; label: string; distance: number } | null {
   const q = text.toLowerCase().trim();
   // Exact module ID check first
   for (const mod of ASSET_MODULES) {
     if (q.includes(mod.id.toLowerCase())) {
-      return { id: mod.id, label: getModuleDisplayName(mod.id) };
+      return { id: mod.id, label: getModuleDisplayName(mod.id), distance: 0 };
     }
   }
-  // Check aliases ordered longest phrase first so "location history" matches before "location" and "employee master" before "master"
-  const candidates: { id: string; alias: string }[] = [];
+
+  const candidates: { id: string; alias: string; words: string[] }[] = [];
   for (const [id, aliases] of Object.entries(MODULE_ALIASES)) {
     for (const alias of aliases) {
-      candidates.push({ id, alias });
+      candidates.push({ id, alias, words: alias.split(/\s+/) });
     }
   }
   candidates.sort((a, b) => b.alias.length - a.alias.length);
+
+  // 1. Exact phrase match
   for (const c of candidates) {
     if (q.includes(c.alias)) {
-      return { id: c.id, label: getModuleDisplayName(c.id) };
+      return { id: c.id, label: getModuleDisplayName(c.id), distance: 0 };
     }
   }
-  return null;
+
+  // 2. Fuzzy 1-2 letter match over tokens
+  const tokens = tokenizeWords(q);
+  let bestMatch: { id: string; label: string; distance: number; aliasLen: number } | null =
+    null;
+
+  for (const c of candidates) {
+    const wLen = c.words.length;
+    if (tokens.length < wLen) continue;
+    for (let start = 0; start <= tokens.length - wLen; start++) {
+      let totalDist = 0;
+      let allMatched = true;
+      for (let j = 0; j < wLen; j++) {
+        const res = isFuzzyKeywordMatch(tokens[start + j], c.words[j]);
+        if (!res.matched) {
+          allMatched = false;
+          break;
+        }
+        totalDist += res.distance;
+      }
+      if (allMatched && totalDist <= 2) {
+        if (
+          !bestMatch ||
+          totalDist < bestMatch.distance ||
+          (totalDist === bestMatch.distance && c.alias.length > bestMatch.aliasLen)
+        ) {
+          bestMatch = {
+            id: c.id,
+            label: getModuleDisplayName(c.id),
+            distance: totalDist,
+            aliasLen: c.alias.length,
+          };
+        }
+      }
+    }
+  }
+
+  return bestMatch
+    ? { id: bestMatch.id, label: bestMatch.label, distance: bestMatch.distance }
+    : null;
+}
+
+export function hasSuspiciousExcessiveTypo(text: string): boolean {
+  const tokens = tokenizeWords(text);
+  if (tokens.length === 0) return true;
+  const keyVerbs = ["open", "export", "download", "create", "new", "report", "analyse", "analyze"];
+  const allModuleWords = new Set<string>([
+    "settings",
+    "profile",
+    "dashboard",
+    "home",
+    "csv",
+    "excel",
+    "sheet",
+  ]);
+  for (const aliases of Object.values(MODULE_ALIASES)) {
+    for (const a of aliases) {
+      for (const w of a.split(/\s+/)) allModuleWords.add(w);
+    }
+  }
+
+  for (const tok of tokens) {
+    if (COMMAND_STOP_WORDS.has(tok) || tok.length <= 2) continue;
+    if (/^ast-|^emp-|^cat-|^loc-|\d/.test(tok)) continue;
+
+    // Check if token is within <= 2 of ANY known verb/module word
+    let withinTwo = false;
+    for (const kv of [...keyVerbs, ...Array.from(allModuleWords)]) {
+      if (isFuzzyKeywordMatch(tok, kv).matched) {
+        withinTwo = true;
+        break;
+      }
+    }
+    if (withinTwo) continue;
+
+    // If token is a near-miss with distance 3..4 from a core verb or module word (e.g. opwnnn, exppport, mastrrrr)
+    for (const kv of [...keyVerbs, ...Array.from(allModuleWords)]) {
+      const dist = damerauLevenshtein(tok, kv);
+      if (dist >= 3 && dist <= 4 && commonCharCount(tok, kv) >= Math.min(3, kv.length - 1)) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 export function resolveNavigationCommand(
   text: string
-): { href: string; label: string; isNew?: boolean; moduleId?: string } | null {
+): {
+  href?: string;
+  label?: string;
+  isNew?: boolean;
+  moduleId?: string;
+  unrecognized?: boolean;
+} | null {
   const q = text.toLowerCase().trim();
-  const isNavVerb =
-    /\b(open|go to|navigate to|navigate|launch|switch to|take me to|show page|visit|create|add|new)\b/.test(
-      q
-    );
-  if (!isNavVerb) return null;
+  const tokens = tokenizeWords(q);
 
   // Avoid stealing explicit work-order ticket creation with AST tag or issue description
   if (q.includes("work order") && /\b(for|ast-|inspect|repair)\b/.test(q)) {
     return null;
   }
 
-  const isNew =
-    /\b(open new|create new|add new|create|add|new)\b/.test(q) &&
-    !q.includes("new conversation");
+  const openVerb = findFuzzyVerb(tokens, [
+    "open",
+    "launch",
+    "navigate",
+    "switch",
+    "visit",
+  ]);
+  const newVerb = findFuzzyVerb(tokens, ["new", "create", "add"]);
+  const goToMatch = /\b(go to|take me to|show page)\b/.test(q);
+
+  // Also avoid hijacking if "export" / "report" verb is present
+  const exportVerb = findFuzzyVerb(tokens, ["export", "download"]);
+  const reportVerb = findFuzzyVerb(tokens, ["report", "analyse", "analyze"]);
+  if (exportVerb || reportVerb) return null;
+
+  if (!openVerb && !newVerb && !goToMatch) {
+    return null;
+  }
+
+  // If "new" only appears in "new conversation" skip
+  if (!openVerb && !goToMatch && q.includes("new conversation")) {
+    return null;
+  }
+
+  const isNew = Boolean(newVerb);
 
   if (!isNew) {
-    if (q.includes("setting")) {
+    if (findFuzzyVerb(tokens, ["settings", "setting"])) {
       return { href: "/settings", label: "Settings" };
     }
-    if (q.includes("profile")) {
+    if (findFuzzyVerb(tokens, ["profile"])) {
       return { href: "/profile", label: "Profile" };
     }
-    if (q.includes("dashboard") || q.includes("home")) {
+    if (findFuzzyVerb(tokens, ["dashboard", "home"])) {
       return { href: "/dashboard", label: "Dashboard" };
     }
   }
 
   const mod = resolveModuleFromText(q);
-  if (!mod) return null;
+  if (!mod) {
+    // Explicit open/create/new command was given, but target module could not be resolved within <= 2 typos
+    if (openVerb || isNew || goToMatch) {
+      return { unrecognized: true };
+    }
+    return null;
+  }
+
+  // Ensure there are no extra unrecognized gibberish words alongside the command
+  const matchedModuleWords = new Set<string>(
+    (MODULE_ALIASES[mod.id] ?? []).flatMap((a) => a.split(/\s+/))
+  );
+  matchedModuleWords.add(mod.id.toLowerCase());
+  const usedVerbs = new Set(["open", "launch", "navigate", "switch", "visit", "new", "create", "add", "go", "take"]);
+  for (const tok of tokens) {
+    if (COMMAND_STOP_WORDS.has(tok) || /^ast-/i.test(tok)) continue;
+    const isVerbTok = Array.from(usedVerbs).some((v) => isFuzzyKeywordMatch(tok, v).matched);
+    const isModTok = Array.from(matchedModuleWords).some((m) => isFuzzyKeywordMatch(tok, m).matched);
+    if (!isVerbTok && !isModTok) {
+      return { unrecognized: true };
+    }
+  }
 
   const tagMatch = text.match(/AST-[A-Z]+-\d+/i);
   const params = new URLSearchParams();
@@ -411,17 +672,43 @@ export function resolveNavigationCommand(
 export function resolveExportCsvCommand(
   text: string,
   currentModuleId?: string
-): { moduleId: string; moduleName: string } | null {
+): { moduleId?: string; moduleName?: string; unrecognized?: boolean } | null {
   const q = text.toLowerCase().trim();
-  const wantsExport =
-    /\b(export|download)\b/.test(q) && /\b(csv|excel|sheet|file)\b/.test(q);
-  if (!wantsExport) return null;
+  const tokens = tokenizeWords(q);
+  const exportVerb = findFuzzyVerb(tokens, ["export", "download"]);
+  const csvWord = findFuzzyVerb(tokens, ["csv", "excel", "sheet"]);
+  if (!exportVerb && !csvWord) return null;
 
-  const explicitMod = resolveModuleFromText(q);
-  const targetId = explicitMod?.id || currentModuleId || "AssetMaster";
+  // Require at least one of export or csv clearly matched within <=2 letters
+  if (!exportVerb) return null;
+
+  // Strip verb & csv keywords to see if the user named a target module (or unknown gibberish)
+  const remainingTokens = tokens.filter((tok) => {
+    if (COMMAND_STOP_WORDS.has(tok)) return false;
+    if (isFuzzyKeywordMatch(tok, "export").matched) return false;
+    if (isFuzzyKeywordMatch(tok, "download").matched) return false;
+    if (isFuzzyKeywordMatch(tok, "csv").matched) return false;
+    if (isFuzzyKeywordMatch(tok, "excel").matched) return false;
+    if (isFuzzyKeywordMatch(tok, "sheet").matched) return false;
+    return true;
+  });
+
+  if (remainingTokens.length === 0) {
+    const targetId = currentModuleId || "AssetMaster";
+    return {
+      moduleId: targetId,
+      moduleName: getModuleDisplayName(targetId),
+    };
+  }
+
+  const explicitMod = resolveModuleFromText(remainingTokens.join(" "));
+  if (!explicitMod) {
+    return { unrecognized: true };
+  }
+
   return {
-    moduleId: targetId,
-    moduleName: getModuleDisplayName(targetId),
+    moduleId: explicitMod.id,
+    moduleName: explicitMod.label,
   };
 }
 

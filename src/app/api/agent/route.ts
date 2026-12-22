@@ -9,6 +9,8 @@ import {
   buildModuleSpecificReport,
   extractEntityReferences,
   generateErpDraft,
+  hasSuspiciousExcessiveTypo,
+  isFuzzyKeywordMatch,
   loadFullErpDataset,
   resolveExportCsvCommand,
   resolveModuleFromText,
@@ -257,12 +259,38 @@ export async function POST(req: NextRequest) {
       | { filename: string; content: string; rowCount: number; moduleName: string }
       | undefined;
 
-    // 1. Direct Module / "Open New [Module]" Navigation Command
+    // 0. Guard against >2-letter misspelled command verbs or module names ("opwnnn master", "expppoort csv", etc.)
+    if (hasSuspiciousExcessiveTypo(message)) {
+      return NextResponse.json({
+        engine: "Nexora AI",
+        reply: "I didn't get you.",
+        steps: [],
+        cards: [],
+        links: [],
+        webSources: [],
+        suggestions: [],
+      });
+    }
+
+    // 1. Direct Module / "Open New [Module]" Navigation Command (1-2 letter typos allowed)
     const wantsOpenPage = resolveNavigationCommand(message);
+    if (wantsOpenPage?.unrecognized) {
+      return NextResponse.json({
+        engine: "Nexora AI",
+        reply: "I didn't get you.",
+        steps: [],
+        cards: [],
+        links: [],
+        webSources: [],
+        suggestions: [],
+      });
+    }
+
     const wantsCreateWorkOrder =
       q.includes("work order") && (q.includes("create") || q.includes("raise") || q.includes("log"));
     if (
       wantsOpenPage &&
+      wantsOpenPage.href &&
       !wantsCreateWorkOrder &&
       !q.includes("report") &&
       !q.includes("analyse") &&
@@ -273,25 +301,26 @@ export async function POST(req: NextRequest) {
       if (wantsOpenPage.isNew && wantsOpenPage.moduleId) {
         uiAction = { type: "open_new", moduleId: wantsOpenPage.moduleId };
       }
+      const actionLabel = wantsOpenPage.label ?? "Module";
       steps.push({
         step: 1,
         tool: wantsOpenPage.isNew ? "open_new_module_form" : "navigate_to_module",
         input: wantsOpenPage.href,
         status: "completed",
         summary: wantsOpenPage.isNew
-          ? `Opened ${wantsOpenPage.label} creation form (${wantsOpenPage.href}).`
-          : `Opened ${wantsOpenPage.label} (${wantsOpenPage.href}).`,
+          ? `Opened ${actionLabel} creation form (${wantsOpenPage.href}).`
+          : `Opened ${actionLabel} (${wantsOpenPage.href}).`,
       });
       return NextResponse.json({
         engine: "Nexora AI",
         reply: wantsOpenPage.isNew
-          ? `Opening the **${wantsOpenPage.label}** creation form now.`
-          : `Opening **${wantsOpenPage.label}** (\`${wantsOpenPage.href}\`) for you now.`,
+          ? `Opening the **${actionLabel}** creation form now.`
+          : `Opening **${actionLabel}** (\`${wantsOpenPage.href}\`) for you now.`,
         navigateTo,
         uiAction,
         steps,
         cards: [],
-        links: [{ label: wantsOpenPage.label, href: wantsOpenPage.href }],
+        links: [{ label: actionLabel, href: wantsOpenPage.href }],
         webSources: [],
         suggestions: wantsOpenPage.moduleId
           ? [
@@ -316,9 +345,20 @@ export async function POST(req: NextRequest) {
     const { matchedAsset, matchedEmployee, matchedCategory, currentModuleId } =
       extractEntityReferences(message, history, currentPath, dataset);
 
-    // 2b. Direct "Export CSV in [Module]" Command
+    // 2b. Direct "Export CSV in [Module]" Command (1-2 letter typos allowed)
     const csvCommand = resolveExportCsvCommand(message, currentModuleId);
-    if (csvCommand) {
+    if (csvCommand?.unrecognized) {
+      return NextResponse.json({
+        engine: "Nexora AI",
+        reply: "I didn't get you.",
+        steps: [],
+        cards: [],
+        links: [],
+        webSources: [],
+        suggestions: [],
+      });
+    }
+    if (csvCommand?.moduleId) {
       const exported = buildModuleCsvExport(csvCommand.moduleId, dataset);
       csvDownload = {
         filename: exported.filename,
@@ -358,12 +398,17 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // 3. Particular Module / Web Page Report Analysis
+    // 3. Particular Module / Web Page Report Analysis (with <=2 typo tolerance on report/analyse/module)
+    const msgTokens = q.replace(/[^a-z0-9\s-]/g, " ").split(/\s+/).filter(Boolean);
+    const fuzzyReportMatch = msgTokens.some(
+      (tok) =>
+        isFuzzyKeywordMatch(tok, "report").matched ||
+        isFuzzyKeywordMatch(tok, "analyse").matched ||
+        isFuzzyKeywordMatch(tok, "analyze").matched
+    );
     const explicitReportModule = resolveModuleFromText(message);
     const wantsModuleReport =
-      q.includes("report") ||
-      q.includes("analyse") ||
-      q.includes("analyze") ||
+      fuzzyReportMatch ||
       q.includes("this web page") ||
       q.includes("this page") ||
       q.includes("this module");
@@ -779,16 +824,16 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Portfolio Snapshot only when explicitly asked or no real-world / generative match exists
-    if (
+    // Portfolio Snapshot ONLY when explicitly asked ("all data", "all erp data", "full status", "portfolio", "summary")
+    const wantsPortfolioSnapshot =
       !wantsModuleReport &&
       (q.includes("all data") ||
         q.includes("all erp data") ||
         q.includes("full status") ||
         q.includes("portfolio") ||
-        (q.includes("summary") && !wantsDraft) ||
-        (replyParts.length === 0 && webSources.length === 0))
-    ) {
+        (q.includes("summary") && !wantsDraft));
+
+    if (wantsPortfolioSnapshot) {
       const totalRecordsAcrossAllTables = Object.values(dataset).reduce(
         (s, list) => s + list.length,
         0
@@ -812,6 +857,19 @@ export async function POST(req: NextRequest) {
           { label: "Employee Master", value: `${employees.length} Staff • ${(dataset.AssetAssignment ?? []).length} Assignments` },
           { label: "Audit Log Events", value: `${(dataset.AssetAuditLog ?? []).length} logged events` },
         ],
+      });
+    }
+
+    // Strict unrecognized / >2-letter typo fallback when built-in engine is used
+    if (replyParts.length === 0 && (!body.llmMode || body.llmMode === "builtin")) {
+      return NextResponse.json({
+        engine: "Nexora AI",
+        reply: "I didn't get you.",
+        steps: [],
+        cards: [],
+        links: [],
+        webSources: [],
+        suggestions: [],
       });
     }
 
