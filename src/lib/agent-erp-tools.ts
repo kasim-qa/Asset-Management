@@ -693,6 +693,55 @@ export function hasSuspiciousExcessiveTypo(text: string): boolean {
     "renewal",
   ];
 
+  const validVocabulary = new Set<string>([
+    ...coreCommands,
+    "new",
+    "add",
+    "launch",
+    "navigate",
+    "visit",
+    "go",
+    "take",
+    "set",
+    "make",
+    "use",
+    "apply",
+    "mode",
+    "color",
+    "colour",
+    "lang",
+    "csv",
+    "excel",
+    "sheet",
+    "home",
+    "asset",
+    "full",
+    "exit",
+    "leave",
+    "close",
+    "normal",
+    "enter",
+    "app",
+    "ui",
+    "web",
+    "webpage",
+    "website",
+    "site",
+    "system",
+    "now",
+    "can",
+    "you",
+    "want",
+    "need",
+    "entire",
+    "whole",
+  ]);
+  for (const aliases of Object.values(MODULE_ALIASES)) {
+    for (const a of aliases) {
+      for (const w of a.split(/\s+/)) validVocabulary.add(w);
+    }
+  }
+
   // Guard obvious single-token keyboard-smash gibberish (e.g. "asdfghjkl", "qwertyuiop")
   if (tokens.length === 1) {
     const only = tokens[0];
@@ -730,9 +779,9 @@ export function hasSuspiciousExcessiveTypo(text: string): boolean {
       continue;
     }
 
-    // Check if token is already within <= 2 of ANY core command/module word
+    // Check if token is already within <= 2 of ANY valid command/module/alias word
     let withinTwo = false;
-    for (const kv of fullCommands) {
+    for (const kv of Array.from(validVocabulary)) {
       if (isFuzzyKeywordMatch(tok, kv).matched) {
         withinTwo = true;
         break;

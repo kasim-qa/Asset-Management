@@ -148,12 +148,17 @@ const WELCOME_MESSAGE: ChatMessage = {
 };
 
 const STARTER_PROMPTS = [
-  "Draft renewal email for expiring insurance & warranty",
-  "Check compliance & renewal alerts",
   "Open new Asset Master",
   "Export CSV in Asset Master",
   "Give report for this module",
-  "What is Ind AS 38 amortisation?",
+  "Open Asset Acquisition",
+  "Look up Thermax & check AST-BLR-012",
+  "Draft renewal email for expiring insurance & warranty",
+  "Check compliance & renewal alerts",
+  "Open transfer",
+  "Create new disposal",
+  "Back to dashboard",
+  "Full screen",
 ];
 
 function renderFormattedText(text: string) {
